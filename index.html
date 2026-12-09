@@ -213,6 +213,8 @@ function nextSunday(){ const d=new Date(); d.setDate(d.getDate() + ((7-d.getDay(
 function parseYmd(s){ const [y,m,d]=s.split("-").map(Number); return new Date(y,m-1,d); }
 function addDays(s, n){ const d=parseYmd(s); d.setDate(d.getDate()+n); return ymd(d); }
 function sundayOnOrAfter(s){ const d=parseYmd(s); d.setDate(d.getDate() + ((7-d.getDay())%7)); return ymd(d); }
+/* After 1 PM on Sunday, "this week" means next Sunday (matches the GroupMe weekly post). */
+function classCutoff(){ const d=new Date(); return (d.getDay()===0 && d.getHours()>=13) ? addDays(ymd(d),1) : ymd(d); }
 /* The next `count` Sundays starting on/after `start`, leaving out skipped Sundays. */
 function availableSundays(start, count, skipSet){
   const out=[]; let d=sundayOnOrAfter(start);
@@ -313,7 +315,7 @@ function demoApi(){
   const KEY = "sunday-school-demo-v2";
   let db; try{ db = JSON.parse(localStorage.getItem(KEY)); }catch{}
   if (!db) db = seed();
-  db.options ||= { hidden_sections:[], chat_enabled:true, notify_sections:["question","prayer","stood_out","crossref"], notify_chat:false };
+  db.options ||= { hidden_sections:[], chat_enabled:true, notify_sections:["question","prayer","stood_out","crossref"], notify_chat:false, notify_weekly:true };
   const listeners = [];
   const save = () => { try{ localStorage.setItem(KEY, JSON.stringify(db)); }catch{} };
   const emit = (t, p) => { save(); listeners.forEach(cb => cb(t, p)); };
@@ -402,7 +404,7 @@ let api;
 const S = {
   me:null, tab:(["study","chat","sunday","schedule"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "study"),
   skips:[], showPast:false, optionsMissing:false,
-  options:{ hidden_sections:[], chat_enabled:true, notify_sections:["question","prayer","stood_out","crossref"], notify_chat:false }, plan:{ book:"James", from:1, to:5, start:null },
+  options:{ hidden_sections:[], chat_enabled:true, notify_sections:["question","prayer","stood_out","crossref"], notify_chat:false, notify_weekly:true }, plan:{ book:"James", from:1, to:5, start:null },
   chapters:[], chapterId:null, notes:[], noteReacts:[], messages:[], msgReacts:[],
   drafts:{}, replyTo:null, pendingPhoto:null, sending:false, unread:0, stickBottom:true, present:false, joinName:"",
 };
@@ -417,7 +419,7 @@ const chatOn = () => S.options.chat_enabled !== false;
 async function loadChapters(){
   S.chapters = await api.chapters();
   if (!currentChapter()){
-    const today = ymd(new Date());
+    const today = classCutoff();
     const upcoming = S.chapters.filter(c=>c.week_of && c.week_of>=today).sort((a,b)=>a.week_of.localeCompare(b.week_of))[0];
     S.chapterId = (upcoming || S.chapters[0])?.id ?? null;
   }
@@ -610,11 +612,11 @@ document.addEventListener("fullscreenchange", ()=>{ if (!document.fullscreenElem
 
 /* ---- Schedule tab ---- */
 function thisWeeksChapter(){
-  const today = ymd(new Date());
+  const today = classCutoff();
   return S.chapters.filter(c=>c.week_of && c.week_of>=today).sort(orderKey)[0] || null;
 }
 function scheduleView(){
-  const L = S.me.is_leader, today = ymd(new Date()), cur = thisWeeksChapter();
+  const L = S.me.is_leader, today = classCutoff(), cur = thisWeeksChapter();
   const items = [
     ...S.chapters.filter(c=>c.week_of).map(c=>({day:c.week_of, ch:c})),
     ...S.skips.map(x=>({day:x.day, skip:x})),
@@ -643,8 +645,8 @@ function schedRow(i, cur){
   if (i.skip) return h("li", {class:"srow skip"},
     h("div", {class:"sdate"}, shortDate(i.day)),
     h("div", {class:"sbody"}, "No class", i.skip.note ? " · " + i.skip.note : ""),
-    L && i.day>=ymd(new Date()) ? h("div", {class:"sact"}, h("button", {class:"linkish small", onclick:()=>unskipSunday(i.day)}, "Undo skip")) : null);
-  const c = i.ch, isCur = cur && c.id===cur.id, isPast = i.day && i.day<ymd(new Date());
+    L && i.day>=classCutoff() ? h("div", {class:"sact"}, h("button", {class:"linkish small", onclick:()=>unskipSunday(i.day)}, "Undo skip")) : null);
+  const c = i.ch, isCur = cur && c.id===cur.id, isPast = i.day && i.day<classCutoff();
   return h("li", {class:"srow"+(isCur?" cur":"")+(isPast?" done":"")},
     h("div", {class:"sdate"}, i.day ? shortDate(i.day) : "—"),
     h("div", {class:"sbody"},
@@ -658,7 +660,7 @@ function schedRow(i, cur){
 function openChapter(id){ S.chapterId=id; loadNotes().then(()=>setTab("study")).catch(e=>toast(e.message)); }
 
 function defaultPlanStart(){
-  const last = S.chapters.map(c=>c.week_of).filter(Boolean).sort().at(-1), next = nextSunday();
+  const last = S.chapters.map(c=>c.week_of).filter(Boolean).sort().at(-1), next = sundayOnOrAfter(classCutoff());
   return last && last>=next ? addDays(last, 7) : next;
 }
 function planCard(){
@@ -748,7 +750,7 @@ function unskipSunday(D){
 /* Make chapter `c` this week's chapter. Chapters it jumps over become "not scheduled";
    everything after it follows weekly. Picking an earlier chapter repeats it and pushes the rest back. */
 function makeCurrent(c){
-  const set = skipSet(), S0 = availableSundays(nextSunday(), 1, set)[0];
+  const set = skipSet(), S0 = availableSundays(classCutoff(), 1, set)[0];
   const upcoming = S.chapters.filter(x=>x.week_of && x.week_of>=S0).sort(orderKey);
   let passed = [], after = upcoming.filter(x=>x.id!==c.id);
   const i = upcoming.findIndex(x=>x.id===c.id);
@@ -837,6 +839,7 @@ async function openSettings(){
           chat_enabled: f.show_chat.checked,
           notify_sections: SECTIONS.filter(x=>f["gm_"+x.key].checked).map(x=>x.key),
           notify_chat: f.gm_chat.checked,
+          ...(f.gm_weekly ? { notify_weekly: f.gm_weekly.checked } : {}),
         };
         try{ await api.updateOptions(patch); close(); await loadOptions(); render(); toast("Settings saved"); }
         catch(err){ toast(err.message); }
@@ -850,7 +853,11 @@ async function openSettings(){
           h("tbody", {}, rows.map(r => h("tr", {},
             h("td", {}, r.label),
             h("td", {}, h("input", {type:"checkbox", name:"show_"+r.key, checked:isShown(r.key), "aria-label":"Show "+r.label})),
-            h("td", {}, h("input", {type:"checkbox", name:"gm_"+r.key, checked:isSent(r.key), "aria-label":"Post "+r.label+" to GroupMe"})))))),
+            h("td", {}, h("input", {type:"checkbox", name:"gm_"+r.key, checked:isSent(r.key), "aria-label":"Post "+r.label+" to GroupMe"})))),
+            "notify_weekly" in o ? h("tr", {},
+              h("td", {}, "📅 Sunday 1 PM chapter post", h("div", {class:"meta"}, "Posts next week's chapter, plus an update if it changes")),
+              h("td", {class:"meta"}, "—"),
+              h("td", {}, h("input", {type:"checkbox", name:"gm_weekly", checked:o.notify_weekly!==false, "aria-label":"Post the weekly chapter to GroupMe"}))) : null)),
         h("p", {class:"hint", id:"gmStatus"}, "Checking GroupMe…"),
         h("p", {class:"hint"}, "Hiding a feature keeps everything already posted. Turn it back on anytime and it all comes back. Hidden features are never posted to GroupMe."),
       ] : null,
