@@ -142,6 +142,22 @@ dialog.settings{width:min(94vw,500px)}
 .version{text-align:center;font-size:.75rem;color:var(--muted);margin:1.5rem 0 0;opacity:.8}
 .version.left{text-align:left;margin:.8rem 0 0}
 body.present .version{display:none}
+.suggest{display:flex;flex-wrap:wrap;gap:.35rem;align-items:center;margin:.45rem 0 0}
+.suggest:empty{display:none}
+.chip{border:1px solid #cfe0d8;background:#fff;color:var(--accent);border-radius:999px;padding:.3rem .7rem;font-size:.9rem;font-weight:600;min-width:2.3rem}
+.chip:active{background:var(--accent-soft)}
+.chip-label{font-size:.78rem;color:var(--muted);margin-right:.1rem}
+.live-preview:empty{display:none}
+.live-preview{margin-top:.5rem}
+.refs{display:flex;flex-direction:column;gap:.4rem;margin:.3rem 0 .4rem}
+.verse{background:#faf6ee;border-left:3px solid var(--gold);border-radius:0 8px 8px 0;padding:.45rem .65rem;font-size:.92rem}
+.verse-head{font-size:.82rem;color:var(--muted);display:flex;flex-wrap:wrap;gap:.3rem;align-items:baseline}
+.verse-head strong{color:var(--ink)}
+.verse-open{margin-left:auto;font-weight:600;color:var(--accent);text-decoration:none;font-size:.82rem}
+.verse-text{font-family:Georgia,serif;line-height:1.5;margin-top:.2rem;max-height:14rem;overflow:auto}
+.verse-text sup{color:var(--muted);font-size:.65rem;margin-right:.15rem;font-family:-apple-system,sans-serif}
+.refchip{align-self:flex-start;font-size:.88rem;font-weight:600;color:var(--accent);text-decoration:none;background:var(--accent-soft);border-radius:999px;padding:.25rem .7rem}
+body.present .verse{font-size:1rem}
 .pill.gold{background:#fbefd2;color:#7a5600}
 .readrow{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.8rem 0 .4rem}
 .readrow a.btn{text-decoration:none}
@@ -231,7 +247,7 @@ const CONFIG = {
 /* ================================================================ */
 
 /* Build info: shown at the bottom of every page and in Settings */
-const APP_VERSION = "1.7";
+const APP_VERSION = "1.8";
 const APP_BUILD_DATE = "2026-12-09";
 const DB_VERSION_NEEDED = 7;      // the last upgrade-N.sql this page expects
 
@@ -239,7 +255,7 @@ const DEMO = /YOUR-PROJECT-ID/.test(CONFIG.SUPABASE_URL);
 const SECTIONS = [
   { key:"stood_out", icon:"📖", label:"What stood out", hint:"A verse or idea that caught your attention this week.", ph:"e.g. Verse 5 really spoke to me because…" },
   { key:"question",  icon:"❓", label:"Questions for Sunday", hint:"Something you'd like the class to talk about.", ph:"Ask a question for Sunday…" },
-  { key:"crossref",  icon:"🔎", label:"Cross-references & things I looked up", hint:"Related passages, word meanings, history, commentary.", ph:"e.g. Romans 5:3–5 says something similar…" },
+  { key:"crossref",  icon:"🔎", label:"Cross-references & things I looked up", hint:"Related passages, word meanings, history, commentary. Start typing a book name and pick from the suggestions; the verses show up automatically.", ph:"e.g. Romans 5:3–5 says something similar…" },
   { key:"prayer",    icon:"🙏", label:"Prayer requests", hint:"Share what the class can be praying for.", ph:"Add a prayer request…" },
 ];
 const EMOJIS = ["👍","❤️","🙏","🙌"];
@@ -262,6 +278,74 @@ const BIBLES = { KJV:["King James (KJV)",1,"KJV"], NKJV:["New King James (NKJV)"
   NASB2020:["New American Standard 2020",2692,"NASB2020"], NASB1995:["New American Standard 1995",100,"NASB1995"],
   AMP:["Amplified (AMP)",1588,"AMP"], MSG:["The Message (MSG)",97,"MSG"] };
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+/* ---------- Scripture references: verse counts, abbreviations, previews ---------- */
+/* Verses per chapter for each book, in BOOKS order (standard English versification; MIT data from bible-passage-reference-parser) */
+const VERSE_COUNTS = "31,25,24,26,32,22,24,22,29,32,32,20,18,24,21,16,27,33,38,18,34,24,20,67,34,35,46,22,35,43,55,32,20,31,29,43,36,30,23,23,57,38,34,34,28,34,31,22,33,26|22,25,22,31,23,30,25,32,35,29,10,51,22,31,27,36,16,27,25,26,36,31,33,18,40,37,21,43,46,38,18,35,23,35,35,38,29,31,43,38|17,16,17,35,19,30,38,36,24,20,47,8,59,57,33,34,16,30,37,27,24,33,44,23,55,46,34|54,34,51,49,31,27,89,26,23,36,35,16,33,45,41,50,13,32,22,29,35,41,30,25,18,65,23,31,40,16,54,42,56,29,34,13|46,37,29,49,33,25,26,20,29,22,32,32,18,29,23,22,20,22,21,20,23,30,25,22,19,19,26,68,29,20,30,52,29,12|18,24,17,24,15,27,26,35,27,43,23,24,33,15,63,10,18,28,51,9,45,34,16,33|36,23,31,24,31,40,25,35,57,18,40,15,25,20,20,31,13,31,30,48,25|22,23,18,22|28,36,21,22,12,21,17,22,27,27,15,25,23,52,35,23,58,30,24,42,15,23,29,22,44,25,12,25,11,31,13|27,32,39,12,25,23,29,18,13,19,27,31,39,33,37,23,29,33,43,26,22,51,39,25|53,46,28,34,18,38,51,66,28,29,43,33,34,31,34,34,24,46,21,43,29,53|18,25,27,44,27,33,20,29,37,36,21,21,25,29,38,20,41,37,37,21,26,20,37,20,30|54,55,24,43,26,81,40,40,44,14,47,40,14,17,29,43,27,17,19,8,30,19,32,31,31,32,34,21,30|17,18,17,22,14,42,22,18,31,19,23,16,22,15,19,14,19,34,11,37,20,12,21,27,28,23,9,27,36,27,21,33,25,33,27,23|11,70,13,24,17,22,28,36,15,44|11,20,32,23,19,19,73,18,38,39,36,47,31|22,23,15,17,14,14,10,17,32,3|22,13,26,21,27,30,21,22,35,22,20,25,28,22,35,22,16,21,29,29,34,30,17,25,6,14,23,28,25,31,40,22,33,37,16,33,24,41,30,24,34,17|6,12,8,8,12,10,17,9,20,18,7,8,6,7,5,11,15,50,14,9,13,31,6,10,22,12,14,9,11,12,24,11,22,22,28,12,40,22,13,17,13,11,5,26,17,11,9,14,20,23,19,9,6,7,23,13,11,11,17,12,8,12,11,10,13,20,7,35,36,5,24,20,28,23,10,12,20,72,13,19,16,8,18,12,13,17,7,18,52,17,16,15,5,23,11,13,12,9,9,5,8,28,22,35,45,48,43,13,31,7,10,10,9,8,18,19,2,29,176,7,8,9,4,8,5,6,5,6,8,8,3,18,3,3,21,26,9,8,24,13,10,7,12,15,21,10,20,14,9,6|33,22,35,27,23,35,27,36,18,32,31,28,25,35,33,33,28,24,29,30,31,29,35,34,28,28,27,28,27,33,31|18,26,22,16,20,12,29,17,18,20,10,14|17,17,11,16,16,13,13,14|31,22,26,6,30,13,25,22,21,34,16,6,22,32,9,14,14,7,25,6,17,25,18,23,12,21,13,29,24,33,9,20,24,17,10,22,38,22,8,31,29,25,28,28,25,13,15,22,26,11,23,15,12,17,13,12,21,14,21,22,11,12,19,12,25,24|19,37,25,31,31,30,34,22,26,25,23,17,27,22,21,21,27,23,15,18,14,30,40,10,38,24,22,17,32,24,40,44,26,22,19,32,21,28,18,16,18,22,13,30,5,28,7,47,39,46,64,34|22,22,66,22,22|28,10,27,17,17,14,27,18,11,22,25,28,23,23,8,63,24,32,14,49,32,31,49,27,17,21,36,26,21,26,18,32,33,31,15,38,28,23,29,49,26,20,27,31,25,24,23,35|21,49,30,37,31,28,28,27,27,21,45,13|11,23,5,19,15,11,16,14,17,15,12,14,16,9|20,32,21|15,16,15,13,27,14,17,14,15|21|17,10,10,11|16,13,12,13,15,16,20|15,13,19|17,20,19|18,15,20|15,23|21,13,10,14,11,15,14,23,17,12,17,14,9,21|14,17,18,6|25,23,17,25,48,34,29,34,38,42,30,50,58,36,39,28,27,35,30,34,46,46,39,51,46,75,66,20|45,28,35,41,43,56,37,38,50,52,33,44,37,72,47,20|80,52,38,44,39,49,50,56,62,42,54,59,35,35,32,31,37,43,48,47,38,71,56,53|51,25,36,54,47,71,53,59,41,42,57,50,38,31,27,33,26,40,42,31,25|26,47,26,37,42,15,60,40,43,48,30,25,52,28,41,40,34,28,41,38,40,30,35,27,27,32,44,31|32,29,31,25,21,23,25,39,33,21,36,21,14,23,33,27|31,16,23,21,13,20,40,13,27,33,34,31,13,40,58,24|24,17,18,18,21,18,16,24,15,18,33,21,13|24,21,29,31,26,18|23,22,21,32,33,24|30,30,21,23|29,23,25,18|10,20,13,18,28|12,17,18|20,15,16,16,25,21|18,26,17,22|16,15,15|25|14,18,19,16,14,20,28,13,28,39,40,29,25|27,26,18,17,20|25,25,22,19,14|21,22,18|10,29,24,21,21|13|14|25|20,29,22,11,14,17,17,13,21,11,19,18,18,20,8,21,18,24,21,15,27,21";
+const VERSES = Object.fromEntries(BOOKS.map(([n],i)=>[n, VERSE_COUNTS.split("|")[i].split(",").map(Number)]));
+const normRef = x => x.toLowerCase().replace(/^(first|1st)\s*/,"1").replace(/^(second|2nd)\s*/,"2").replace(/^(third|3rd)\s*/,"3").replace(/[^a-z0-9]/g,"");
+const BOOK_BY_NORM = Object.fromEntries(BOOKS.map(([n])=>[normRef(n), n]));
+const ABBR = ("gen,ge,gn=Genesis;ex,exo,exod=Exodus;lev,lv=Leviticus;num,nm,nb=Numbers;deut,dt,deu=Deuteronomy;josh,jos=Joshua;judg,jdg,jg=Judges;ru,rth=Ruth;" +
+  "1sam,1sa,1sm=1 Samuel;2sam,2sa,2sm=2 Samuel;1kgs,1ki,1kg,1kings=1 Kings;2kgs,2ki,2kg,2kings=2 Kings;1chr,1ch,1chron=1 Chronicles;2chr,2ch,2chron=2 Chronicles;" +
+  "ezr=Ezra;neh,ne=Nehemiah;est,esth=Esther;jb=Job;ps,psa,psalm,pss,pslm=Psalms;prov,pr,prv,pro=Proverbs;eccl,ecc,eccles,qoh=Ecclesiastes;" +
+  "song,sos,sg,songofsongs,canticles=Song of Solomon;isa,is=Isaiah;jer,je=Jeremiah;lam,la=Lamentations;ezek,eze,ezk=Ezekiel;dan,dn,da=Daniel;" +
+  "hos,ho=Hosea;jl,joe=Joel;am=Amos;obad,ob=Obadiah;jon,jnh=Jonah;mic,mi=Micah;nah,na=Nahum;hab,hb=Habakkuk;zeph,zep,zp=Zephaniah;hag,hg=Haggai;" +
+  "zech,zec,zc=Zechariah;mal,ml=Malachi;matt,mt,mat=Matthew;mk,mrk,mar=Mark;lk,luk=Luke;jn,jhn,joh=John;ac,act=Acts;rom,ro,rm=Romans;" +
+  "1cor,1co=1 Corinthians;2cor,2co=2 Corinthians;gal,ga=Galatians;eph,ephes=Ephesians;phil,php,pp=Philippians;col,co=Colossians;" +
+  "1thess,1th,1thes=1 Thessalonians;2thess,2th,2thes=2 Thessalonians;1tim,1ti,1tm=1 Timothy;2tim,2ti,2tm=2 Timothy;tit,ti=Titus;phlm,phm,philem=Philemon;" +
+  "heb=Hebrews;jas,jm,jam=James;1pet,1pe,1pt,1p=1 Peter;2pet,2pe,2pt,2p=2 Peter;1jn,1jhn,1jo=1 John;2jn,2jhn,2jo=2 John;3jn,3jhn,3jo=3 John;jud,jd=Jude;rev,re,revelations,apoc=Revelation")
+  .split(";").reduce((m, part)=>{ const [ks, book]=part.split("="); ks.split(",").forEach(k=>m[k]=book); return m; }, {});
+function resolveBook(text){
+  const words = text.trim().split(/\s+/);
+  for (let i=0; i<words.length; i++){                         // try "Book of Romans" -> "Romans", etc.
+    const n = normRef(words.slice(i).join(" "));
+    if (BOOK_BY_NORM[n] || ABBR[n]) return BOOK_BY_NORM[n] || ABBR[n];
+  }
+  return null;
+}
+const REF_RE = /((?:[1-3](?:st|nd|rd)?\s*)?[A-Za-z]+(?:\s+of\s+[A-Za-z]+)?)\.?\s*(\d{1,3})(?:\s*:\s*(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?)?/g;
+function findRefs(text){
+  const out = [], seen = new Set(), re = new RegExp(REF_RE.source, "g"), t = text||"";
+  let m;
+  while ((m = re.exec(t))){
+    const skip = () => { re.lastIndex = m.index + 1; };            // try again from the next character
+    const name = m[1].trim(); if (!/^[1-3A-Z]/.test(name) && !/\s[A-Z]/.test(name)){ skip(); continue; }   // skip ordinary words like "job 2"
+    const book = resolveBook(name); if (!book){ skip(); continue; }
+    const c = +m[2]; if (c<1 || c>BOOK_CH[book]) continue;
+    const nV = VERSES[book][c-1];
+    let v1 = m[3] ? +m[3] : null, v2 = m[4] ? +m[4] : null;
+    if (v1 && (v1<1 || v1>nV)) continue;
+    if (v2 && (v2<=v1 || v2>nV)) v2 = null;
+    const r = {book, c, v1, v2}, k = refLabel(r);
+    if (!seen.has(k)){ seen.add(k); out.push(r); }
+  }
+  return out;
+}
+const refLabel = r => `${r.book} ${r.c}${r.v1 ? ":" + r.v1 + (r.v2 ? "–" + r.v2 : "") : ""}`;
+function bibleUrlRef(r){
+  const [id, code] = BIBLES[myBible()].slice(1);
+  return `https://www.bible.com/bible/${id}/${BOOK_CODE[r.book]}.${r.c}${r.v1 ? "." + r.v1 + (r.v2 ? "-" + r.v2 : "") : ""}.${code}`;
+}
+/* Verse text comes from bible-api.com (free, public-domain translations) */
+const PREVIEW_BIBLES = { bsb:"Berean Standard (BSB)", web:"World English (WEB)", kjv:"King James (KJV)", asv:"American Standard (ASV)" };
+function previewTr(){ let v=null; try{ v=localStorage.getItem("preview-bible"); }catch{} return PREVIEW_BIBLES[v] ? v : "bsb"; }
+const verseCache = {}, versePending = {};
+const passageKey = r => `${previewTr()}|${r.book} ${r.c}:${r.v1}${r.v2 ? "-" + r.v2 : ""}`;
+function loadPassage(r){
+  const key = passageKey(r);
+  if (verseCache[key]) return Promise.resolve(verseCache[key]);
+  try{ const c = JSON.parse(localStorage.getItem("vc:"+key) || "null"); if (c){ verseCache[key]=c; return Promise.resolve(c); } }catch{}
+  if (versePending[key]) return versePending[key];
+  const q = `${r.book} ${r.c}:${r.v1}${r.v2 ? "-" + r.v2 : ""}`.replace(/ /g, "+");
+  return versePending[key] = fetch(`https://bible-api.com/${q}?translation=${previewTr()}`)
+    .then(res => { if (!res.ok) throw new Error(res.status===429 ? "The verse service is busy. Try again in a moment." : "Couldn't find that passage."); return res.json(); })
+    .then(j => {
+      const out = { verses:(j.verses||[]).map(v=>[v.verse, String(v.text).replace(/\s+/g," ").trim()]), tr:String(j.translation_id||previewTr()).toUpperCase() };
+      verseCache[key] = out; try{ localStorage.setItem("vc:"+key, JSON.stringify(out)); }catch{}
+      return out;
+    })
+    .finally(() => { delete versePending[key]; });
+}
 const isTouch = matchMedia("(pointer:coarse)").matches;
 
 /* ---------- tiny helpers ---------- */
@@ -673,9 +757,11 @@ function sectionCard(c, sec){
     h("p", {class:"hint"}, sec.hint),
     notes.length ? h("ul", {class:"notes"}, notes.map(noteItem)) : null,
     canPost() ? h("form", {class:"add", onsubmit:e=>{ e.preventDefault(); postNote(c.id, sec.key, key); }},
-      h("textarea", {rows:2, placeholder:sec.ph, "data-draft":key, "aria-label":sec.label, oninput:e=>S.drafts[key]=e.target.value}, S.drafts[key]||""),
+      h("textarea", {rows:2, placeholder:sec.ph, "data-draft":key, "aria-label":sec.label,
+        ...(sec.key==="crossref" ? assistAttrs(key) : { oninput:e=>S.drafts[key]=e.target.value })}, S.drafts[key]||""),
       micBtn(key),
       h("button", {class:"btn"}, "Post")) : null,
+    canPost() && sec.key==="crossref" ? assistBoxes(key) : null,
     sec.key==="prayer" && S.openPrayers.length ? h("div", {class:"open-prayers"},
       h("h3", {}, "Still praying for"),
       h("p", {class:"hint"}, "Earlier requests that haven't been marked answered."),
@@ -690,6 +776,7 @@ function noteItem(n){
     h("div", {class:"meta"}, h("strong",{}, n.author_name), " · ", when(n.created_at), n.edited_at ? " (edited)" : "",
       n.done ? h("span",{class:"pill"},"Discussed") : null, n.answered ? h("span",{class:"pill gold"},"🙌 Answered") : null, hiddenTag(n)),
     isEditing("note", n) ? editForm("note", n) : h("div", {class:"body"}, n.body),
+    n.section==="crossref" && !isEditing("note", n) ? refsBlock(n.body) : null,
     ups.length ? h("ul", {class:"updates"}, ups.map(u => h("li", {},
       h("div", {class:"meta"}, h("strong",{}, "Update"), " · ", u.author_name, " · ", when(u.created_at),
         (u.author_id===S.me.user_id || S.me.is_leader) ? h("button", {class:"icon-btn", title:"Delete update", "aria-label":"Delete update", onclick:()=>deleteUpdate(u)}, "✕") : null),
@@ -774,6 +861,7 @@ function sundayView(){
     items.length ? h("ul", {class:"plain"}, items.map(row)) : h("p", {class:"hint"}, empty));
   const simple = n => h("li", {class:"q"}, h("div",{},
     h("div",{class:"body"}, n.body, n.answered ? h("span",{class:"pill gold"},"🙌 Answered") : null),
+    n.section==="crossref" ? refsBlock(n.body) : null,
     S.updates.filter(u=>u.note_id===n.id).map(u=>h("div",{class:"meta upd"}, "Update: " + u.body)),
     h("div",{class:"meta"}, "— ", n.author_name)));
   return [
@@ -962,11 +1050,13 @@ function startEdit(type, x){ S.editing={type, id:x.id}; S.drafts[`edit-${type}-$
 function editForm(type, x){
   const key = `edit-${type}-${x.id}`;
   return h("form", {class:"add edit", onsubmit:e=>{ e.preventDefault(); saveEdit(type, x, key); }},
-    h("textarea", {rows:3, "data-draft":key, "aria-label":"Edit", oninput:e=>S.drafts[key]=e.target.value}, S.drafts[key]??x.body),
+    h("textarea", {rows:3, "data-draft":key, "aria-label":"Edit",
+      ...(x.section==="crossref" ? assistAttrs(key) : { oninput:e=>S.drafts[key]=e.target.value })}, S.drafts[key]??x.body),
     micBtn(key),
     h("div", {class:"edit-btns"},
       h("button", {class:"btn small"}, "Save"),
-      h("button", {type:"button", class:"linkish small", onclick:()=>{ S.editing=null; render(); }}, "Cancel")));
+      h("button", {type:"button", class:"linkish small", onclick:()=>{ S.editing=null; render(); }}, "Cancel")),
+    x.section==="crossref" ? assistBoxes(key) : null);
 }
 function saveEdit(type, x, key){
   const body = (S.drafts[key]||"").trim(); if (!body) return toast("A post can't be empty. Use 🗑 to delete it instead.");
@@ -1020,6 +1110,84 @@ function toggleMic(key){
   }catch(e){ recognizer=null; S.recording=null; toast("Voice typing isn't available here. Try the microphone on your keyboard."); }
 }
 
+/* ---- scripture previews and suggestions ---- */
+function versePreview(r){
+  const open = h("a", {class:"verse-open", href:bibleUrlRef(r), target:"_blank", rel:"noopener"}, `Open in ${BIBLES[myBible()][2]} ↗`);
+  if (!r.v1) return h("a", {class:"refchip", href:bibleUrlRef(r), target:"_blank", rel:"noopener"}, `📖 ${refLabel(r)} ↗`);
+  const box = h("div", {class:"verse"});
+  const fill = d => box.replaceChildren(
+    h("div", {class:"verse-head"}, h("strong", {}, refLabel(r)), ` (${d.tr})`, open),
+    h("div", {class:"verse-text"}, d.verses.map(([n,t]) => [h("sup", {}, n), t + " "])));
+  const cached = verseCache[passageKey(r)];
+  if (cached) fill(cached);
+  else {
+    box.replaceChildren(h("div", {class:"verse-head"}, h("strong", {}, refLabel(r)), " · loading…", open));
+    loadPassage(r).then(fill).catch(e => box.replaceChildren(h("div", {class:"verse-head"}, h("strong", {}, refLabel(r)), open), h("div", {class:"meta"}, e.message)));
+  }
+  return box;
+}
+function refsBlock(text){
+  const refs = findRefs(text).slice(0, 3);
+  return refs.length ? h("div", {class:"refs"}, refs.map(versePreview)) : null;
+}
+/* Suggestions while typing: book -> chapter -> verse -> through verse */
+const FRAG = /((?:[1-3]\s?)?[A-Za-z]+(?:\s+of(?:\s+[A-Za-z]*)?)?)(?:(\.?\s+)(\d{0,3})(?:(:)(\d{0,3})(?:\s*([-–])\s*(\d{0,3}))?)?)?$/;
+function suggestChips(key, ta){
+  const before = ta.value.slice(0, ta.selectionStart);
+  const m = FRAG.exec(before); if (!m) return [];
+  const start = m.index, frag = m[1], spaced = m[2]!=null, ch = m[3]||"", colon = m[4], v1 = m[5]||"", dash = m[6], v2 = m[7]||"";
+  const chip = (label, text) => h("button", {type:"button", class:"chip", onmousedown:e=>e.preventDefault(), onclick:()=>applyChip(key, ta, start, before.length, text)}, label);
+  const label = t => h("span", {class:"chip-label"}, t);
+  if (!spaced){
+    if (!/^[1-3]/.test(frag) && frag.length<3) return [];
+    const q = normRef(frag); if (!q) return [];
+    const hits = BOOKS.map(([n])=>n).filter(n => normRef(n).startsWith(q) || ABBR[q]===n);
+    return hits.length ? [label("Book:"), ...hits.slice(0,6).map(n=>chip(n, n+" "))] : [];
+  }
+  const book = resolveBook(frag); if (!book) return [];
+  const nCh = BOOK_CH[book];
+  if (colon==null){
+    const list = []; for (let c=1; c<=nCh; c++) if (!ch || String(c).startsWith(ch)) list.push(c);
+    if (!list.length) return [];
+    return [label(`${book}, chapter:`), ...list.slice(0,24).map(c=>chip(String(c), `${book} ${c}:`)), list.length>24 ? label(`…type a number (1–${nCh})`) : null];
+  }
+  const c = +ch; if (!c || c>nCh) return [];
+  const nV = VERSES[book][c-1];
+  if (dash==null){
+    const list = []; for (let v=1; v<=nV; v++) if (!v1 || String(v).startsWith(v1)) list.push(v);
+    return [label(`${book} ${c}, verse:`), chip("Whole chapter", `${book} ${c} `), ...list.slice(0,30).map(v=>chip(String(v), `${book} ${c}:${v}`)),
+      list.length>30 ? label(`…type a number (1–${nV})`) : null];
+  }
+  const s0 = +v1; if (!s0) return [];
+  const list = []; for (let v=s0+1; v<=nV; v++) if (!v2 || String(v).startsWith(v2)) list.push(v);
+  return list.length ? [label(`${book} ${c}:${s0} through:`), ...list.slice(0,30).map(v=>chip(String(v), `${book} ${c}:${s0}-${v} `))] : [];
+}
+function applyChip(key, ta, start, end, text){
+  const v = ta.value, nv = v.slice(0, start) + text + v.slice(end);
+  ta.value = nv; S.drafts[key] = nv;
+  const pos = start + text.length; ta.focus(); ta.setSelectionRange(pos, pos);
+  refAssist(key, ta);
+}
+const previewTimers = {};
+function refAssist(key, ta){
+  const box = document.querySelector(`.suggest[data-for="${CSS.escape(key)}"]`);
+  if (box) box.replaceChildren(...suggestChips(key, ta).filter(Boolean));
+  clearTimeout(previewTimers[key]);
+  previewTimers[key] = setTimeout(() => {
+    const live = document.querySelector(`.live-preview[data-for="${CSS.escape(key)}"]`); if (!live) return;
+    const refs = findRefs(ta.value).filter(r=>r.v1);
+    live.replaceChildren(...(refs.length ? [versePreview(refs[refs.length-1])] : []));
+  }, 700);
+}
+/* Attach to a textarea that should get scripture help */
+const assistAttrs = key => ({
+  oninput:e=>{ S.drafts[key]=e.target.value; refAssist(key, e.target); },
+  onkeyup:e=>{ if (/^Arrow|Home|End/.test(e.key)) refAssist(key, e.target); },
+  onclick:e=>refAssist(key, e.target),
+  onblur:()=>setTimeout(()=>{ const b=document.querySelector(`.suggest[data-for="${CSS.escape(key)}"]`); if (b && !b.contains(document.activeElement)) b.replaceChildren(); }, 150),
+});
+const assistBoxes = key => [h("div", {class:"suggest", "data-for":key}), h("div", {class:"live-preview", "data-for":key})];
+
 /* ---- printable report ---- */
 function openReport(){
   const c = currentChapter(); if (!c) return;
@@ -1044,7 +1212,11 @@ function printReport(c, pick){
   const score = n => S.noteReacts.filter(r=>r.target_id===n.id).length;
   const by = k => S.notes.filter(n=>n.section===k && !n.hidden);
   const who = n => pick.names ? h("span", {class:"who-p"}, " (" + n.author_name + ")") : null;
-  const item = n => h("li", {}, n.body, who(n),
+  const verseLines = n => n.section!=="crossref" ? null : findRefs(n.body).filter(r=>r.v1).slice(0,3).map(r => {
+    const d = verseCache[passageKey(r)];
+    return d ? h("div", {class:"upd-p"}, `${refLabel(r)} (${d.tr}): ` + d.verses.map(([v,t])=>`${v} ${t}`).join(" ")) : null;
+  });
+  const item = n => h("li", {}, n.body, who(n), verseLines(n),
     n.answered ? h("strong", {}, "  🙌 Answered") : null,
     S.updates.filter(u=>u.note_id===n.id).map(u=>h("div", {class:"upd-p"}, "Update" + (pick.names ? " from " + u.author_name : "") + ", " + shortDate(ymd(new Date(u.created_at))) + ": " + u.body)));
   const titles = { question:"Questions to discuss", stood_out:"What stood out", crossref:"Cross-references", prayer:"Prayer requests" };
@@ -1189,6 +1361,9 @@ async function openSettings(){
         h("select", {onchange:e=>{ try{ e.target.value ? localStorage.setItem("my-bible", e.target.value) : localStorage.removeItem("my-bible"); }catch{} render(); }},
           h("option", {value:""}, `Class default (${BIBLES[S.options.bible_version]?.[2] || "NIV"})`),
           Object.entries(BIBLES).map(([k,[label]]) => h("option", {value:k, selected:(()=>{ try{ return localStorage.getItem("my-bible")===k; }catch{ return false; } })()}, label)))),
+      h("label", {class:"field"}, "Verse previews (free translations)",
+        h("select", {onchange:e=>{ try{ localStorage.setItem("preview-bible", e.target.value); }catch{} render(); }},
+          Object.entries(PREVIEW_BIBLES).map(([k,label]) => h("option", {value:k, selected:previewTr()===k}, label)))),
       h("button", {type:"button", class:"btn ghost wide", onclick:()=>{ close(); openQr(); }}, "📱 Invite QR code"),
       !L ? h("p", {class:"version left"}, `Site version ${APP_VERSION} (${APP_BUILD_DATE})`) : null,
       L && S.optionsMissing ? h("p", {class:"error"}, "To use class settings, run upgrade-3-settings.sql in Supabase first.") : null,
