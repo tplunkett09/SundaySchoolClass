@@ -251,9 +251,9 @@ const CONFIG = {
 /* ================================================================ */
 
 /* Build info: shown at the bottom of every page and in Settings */
-const APP_VERSION = "2.2";
+const APP_VERSION = "2.3";
 const APP_BUILD_DATE = "2026-12-09";
-const DB_VERSION_NEEDED = 10;      // the last upgrade-N.sql this page expects
+const DB_VERSION_NEEDED = 11;      // the last upgrade-N.sql this page expects
 
 const DEMO = /YOUR-PROJECT-ID/.test(CONFIG.SUPABASE_URL);
 
@@ -480,6 +480,8 @@ function supabaseApi(){
     updateLeaderNote: async (id, body) => ok(await sb.from("leader_notes").update({ body }).eq("id", id)),
     deleteLeaderNote: async id => ok(await sb.from("leader_notes").delete().eq("id", id)),
     invitePasscode: async () => ok(await sb.rpc("invite_passcode")),
+    renameMember: async (id, name) => ok(await sb.rpc("rename_member", { p_user:id, p_name:name })),
+    mergeMembers: async (from, to) => ok(await sb.rpc("merge_members", { p_from:from, p_to:to })),
     async dbVersion(){ const { data, error } = await sb.rpc("db_version"); return error ? null : data; },
     async groupmeConnected(){ const { data, error } = await sb.rpc("groupme_connected"); return error ? null : data; },
     deleteChapter: async id => ok(await sb.from("chapters").delete().eq("id", id)),
@@ -582,6 +584,25 @@ function demoApi(){
     async updateOptions(p){ Object.assign(db.options, p); emit("class_options"); },
     groupmeConnected: async () => true,
     dbVersion: async () => DB_VERSION_NEEDED,
+    async renameMember(id, name){
+      name = name.trim().slice(0,40); if (!name) throw new Error("Please enter a name");
+      if (id==="me"){ db.me.display_name = name; } else { const m=(db.members||[]).find(x=>x.user_id===id); if (m) m.display_name=name; }
+      [db.notes, db.messages, db.updates||[], db.leaderNotes||[]].forEach(list=>list.forEach(x=>{ if (x.author_id===id) x.author_name=name; }));
+      emit("class_options");
+    },
+    async mergeMembers(from, to){
+      if (from==="me") throw new Error("You can't merge away the device you're using right now. Merge from your new device instead.");
+      const all = [{user_id:"me", display_name:me().display_name, is_leader:me().is_leader}, ...(db.members||[])];
+      const f = all.find(x=>x.user_id===from), t = all.find(x=>x.user_id===to); if (!f || !t) throw new Error("Member not found");
+      [db.notes, db.messages, db.updates||[], db.leaderNotes||[]].forEach(list=>list.forEach(x=>{ if (x.author_id===from){ x.author_id=to; x.author_name=t.display_name; } }));
+      db.reactions = db.reactions.filter(r=>!(r.user_id===from && db.reactions.some(k=>k.user_id===to && k.target_type===r.target_type && k.target_id===r.target_id && k.emoji===r.emoji)));
+      db.reactions.forEach(r=>{ if (r.user_id===from) r.user_id=to; });
+      db.reads = (db.reads||[]).filter(r=>!(r.user_id===from && db.reads.some(k=>k.user_id===to && k.chapter_id===r.chapter_id)));
+      db.reads.forEach(r=>{ if (r.user_id===from) r.user_id=to; });
+      if (f.is_leader){ if (to==="me") db.me.is_leader=true; else t.is_leader=true; }
+      db.members = (db.members||[]).filter(x=>x.user_id!==from);
+      emit("class_options");
+    },
     async invitePasscode(){ if (!me().is_leader) throw new Error("Only leaders can create invite links"); return "demo"; },
     async leaderNotes(cid){ if (!me().is_leader) return []; return copy((db.leaderNotes||=[]).filter(n=>n.chapter_id===cid)); },
     async addLeaderNote(chapter_id, body){ (db.leaderNotes||=[]).push({id:nid(), chapter_id, body, author_id:me().user_id, author_name:me().display_name, created_at:now()}); emit("leader_notes"); },
@@ -601,8 +622,10 @@ function demoApi(){
         {user_id:"u2", display_name:"Tom B.", is_leader:false, removed:false, joined_at:new Date(Date.now()-8e8).toISOString(), posts:3, last_active:new Date(Date.now()-9e7).toISOString()},
         {user_id:"u3", display_name:"Mark S.", is_leader:false, removed:false, joined_at:new Date(Date.now()-7e8).toISOString(), posts:2, last_active:new Date(Date.now()-1e7).toISOString()},
       ];
-      const meRow = {user_id:"me", display_name:me().display_name, is_leader:me().is_leader, removed:false, joined_at:new Date().toISOString(), posts:0, last_active:new Date().toISOString()};
-      return copy([meRow, ...db.members].sort((a,b)=>(a.removed-b.removed) || a.display_name.localeCompare(b.display_name)));
+      save();
+      const meRow = {user_id:"me", display_name:me().display_name, is_leader:me().is_leader, removed:false, joined_at:new Date().toISOString(), last_active:new Date().toISOString()};
+      const count = id => db.notes.filter(n=>n.author_id===id).length + db.messages.filter(x=>x.author_id===id).length;
+      return copy([meRow, ...db.members].map(m=>({...m, posts:count(m.user_id)})).sort((a,b)=>(a.removed-b.removed) || a.display_name.localeCompare(b.display_name)));
     },
     async setMember(id, p){
       if (id==="me" && (p.removed || p.muted || p.leader===false)) throw new Error("You can't change your own access. Ask another leader.");
@@ -1511,6 +1534,13 @@ async function openMembers(){
             !m.removed && m.muted ? h("span", {class:"pill gray"}, "Read-only") : null,
             dup ? h("span", {class:"pill gray", title:"Same name on another device"}, "2+ devices") : null),
           h("div", {class:"meta"}, `Joined ${shortDate(ymd(new Date(m.joined_at)))} · ${m.posts} post${m.posts==1?"":"s"} · last active ${when(m.last_active)}`),
+          h("div", {class:"mact"},
+            h("button", {class:"linkish small", onclick:async()=>{
+              const name = prompt(`New name for ${m.display_name}:`, m.display_name);
+              if (name==null || !name.trim() || name.trim()===m.display_name) return;
+              try{ await api.renameMember(m.user_id, name); await draw(); toast("Name updated"); }catch(e){ toast(/rename_member/.test(e.message) ? "Run upgrade-11-merge-rename.sql in Supabase first." : e.message); }
+            }}, "Rename"),
+            !self ? h("button", {class:"linkish small", onclick:()=>mergeFlow(m, list)}, "Merge…") : null),
           self ? null : h("div", {class:"mact"},
             m.removed
               ? h("button", {class:"linkish small", onclick:()=>act(m, {removed:false}, `Let ${m.display_name} back into the class on this device?`)}, "Restore")
@@ -1525,6 +1555,26 @@ async function openMembers(){
                 ]));
       })),
       h("div", {class:"dlg-actions"}, h("button", {class:"btn ghost", onclick:close}, "Close")));
+  }
+  async function mergeFlow(from, list){
+    const others = list.filter(x=>x.user_id!==from.user_id && !x.removed);
+    if (!others.length) return toast("There's no other entry to merge into.");
+    const same = others.find(x=>x.display_name.trim().toLowerCase()===from.display_name.trim().toLowerCase());
+    const sorted = same ? [same, ...others.filter(x=>x!==same)] : others;
+    dlg.replaceChildren(
+      h("h2", {}, "Merge devices"),
+      h("p", {}, "Move everything from ", h("strong", {}, from.display_name), ` (joined ${shortDate(ymd(new Date(from.joined_at)))}, ${from.posts} post${from.posts==1?"":"s"}) into:`),
+      h("select", {id:"mergeTo"}, sorted.map(x => h("option", {value:x.user_id},
+        `${x.display_name}${x.user_id===S.me.user_id ? " (you)" : ""} · joined ${shortDate(ymd(new Date(x.joined_at)))} · ${x.posts} post${x.posts==1?"":"s"}`))),
+      h("p", {class:"hint"}, "Use this when someone gets a new phone or computer. Their posts, reactions, “I've read it” checkmarks and leader role move to the entry you pick, and the old entry is removed. Pick the newest entry (the device they use now)."),
+      h("div", {class:"dlg-actions"},
+        h("button", {class:"btn ghost", onclick:()=>draw()}, "Back"),
+        h("button", {class:"btn", onclick:async()=>{
+          const toId = $("#mergeTo").value, to = list.find(x=>x.user_id===toId);
+          if (!confirm(`Move everything from "${from.display_name}" into "${to.display_name}" and remove the old entry? This can't be undone.`)) return;
+          try{ await api.mergeMembers(from.user_id, toId); toast("Merged"); await draw(); }
+          catch(e){ toast(/merge_members/.test(e.message) ? "Run upgrade-11-merge-rename.sql in Supabase first." : e.message); }
+        }}, "Merge")));
   }
   draw();
 }
