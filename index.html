@@ -158,6 +158,8 @@ body.present .version{display:none}
 .verse-text sup{color:var(--muted);font-size:.65rem;margin-right:.15rem;font-family:-apple-system,sans-serif}
 .refchip{align-self:flex-start;font-size:.88rem;font-weight:600;color:var(--accent);text-decoration:none;background:var(--accent-soft);border-radius:999px;padding:.25rem .7rem}
 body.present .verse{font-size:1rem}
+.leader-card{background:#f4f1fa;border-color:#ddd5ec}
+.leader-card h2{color:#4b3d73}
 .pill.gold{background:#fbefd2;color:#7a5600}
 .readrow{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.8rem 0 .4rem}
 .readrow a.btn{text-decoration:none}
@@ -247,9 +249,9 @@ const CONFIG = {
 /* ================================================================ */
 
 /* Build info: shown at the bottom of every page and in Settings */
-const APP_VERSION = "2.0";
+const APP_VERSION = "2.1";
 const APP_BUILD_DATE = "2026-12-09";
-const DB_VERSION_NEEDED = 8;      // the last upgrade-N.sql this page expects
+const DB_VERSION_NEEDED = 9;      // the last upgrade-N.sql this page expects
 
 const DEMO = /YOUR-PROJECT-ID/.test(CONFIG.SUPABASE_URL);
 const SECTIONS = [
@@ -463,6 +465,10 @@ function supabaseApi(){
     addNoteUpdate: async (note_id, body) => ok(await sb.from("note_updates").insert({ note_id, body })),
     deleteNoteUpdate: async id => ok(await sb.from("note_updates").delete().eq("id", id)),
     async openPrayers(){ const { data, error } = await sb.from("notes").select("*").eq("section","prayer").eq("answered", false).eq("hidden", false).order("created_at",{ascending:false}).limit(40); if (error) throw error; return data; },
+    async leaderNotes(cid){ const { data, error } = await sb.from("leader_notes").select("*").eq("chapter_id", cid).order("created_at"); if (error) throw error; return data; },
+    addLeaderNote: async (chapter_id, body) => ok(await sb.from("leader_notes").insert({ chapter_id, body })),
+    updateLeaderNote: async (id, body) => ok(await sb.from("leader_notes").update({ body }).eq("id", id)),
+    deleteLeaderNote: async id => ok(await sb.from("leader_notes").delete().eq("id", id)),
     async dbVersion(){ const { data, error } = await sb.rpc("db_version"); return error ? null : data; },
     async groupmeConnected(){ const { data, error } = await sb.rpc("groupme_connected"); return error ? null : data; },
     deleteChapter: async id => ok(await sb.from("chapters").delete().eq("id", id)),
@@ -486,7 +492,7 @@ function supabaseApi(){
     },
     subscribe(cb){
       const ch = sb.channel("class-live");
-      for (const t of ["chapters","notes","messages","reactions","skipped_sundays","class_options","chapter_reads","note_updates"])
+      for (const t of ["chapters","notes","messages","reactions","skipped_sundays","class_options","chapter_reads","note_updates","leader_notes"])
         ch.on("postgres_changes", { event:"*", schema:"public", table:t }, p => cb(t, p));
       ch.subscribe();
     },
@@ -565,6 +571,10 @@ function demoApi(){
     async updateOptions(p){ Object.assign(db.options, p); emit("class_options"); },
     groupmeConnected: async () => true,
     dbVersion: async () => DB_VERSION_NEEDED,
+    async leaderNotes(cid){ if (!me().is_leader) return []; return copy((db.leaderNotes||=[]).filter(n=>n.chapter_id===cid)); },
+    async addLeaderNote(chapter_id, body){ (db.leaderNotes||=[]).push({id:nid(), chapter_id, body, author_id:me().user_id, author_name:me().display_name, created_at:now()}); emit("leader_notes"); },
+    async updateLeaderNote(id, body){ const n=(db.leaderNotes||[]).find(x=>x.id===id); if (n){ n.body=body; n.edited_at=now(); } emit("leader_notes"); },
+    async deleteLeaderNote(id){ db.leaderNotes=(db.leaderNotes||[]).filter(x=>x.id!==id); emit("leader_notes"); },
     async editMessage(id, body){ const m=db.messages.find(x=>x.id===id); if (m){ m.body=body; m.edited_at=now(); } emit("messages"); },
     reads: async cid => copy((db.reads||=[]).filter(r=>r.chapter_id===cid)),
     async setRead(cid, on){ db.reads ||= []; db.reads = db.reads.filter(r=>!(r.chapter_id===cid && r.user_id===me().user_id)); if (on) db.reads.push({chapter_id:cid, user_id:me().user_id}); emit("chapter_reads"); },
@@ -617,7 +627,7 @@ const S = {
   skips:[], showPast:false, optionsMissing:false,
   options:{ hidden_sections:[], chat_enabled:true, notify_sections:["question","prayer","stood_out","crossref"], notify_chat:false, notify_weekly:true }, plan:{ book:"James", from:1, to:5, start:null },
   chapters:[], chapterId:null, notes:[], noteReacts:[], messages:[], msgReacts:[],
-  reads:[], members:[], updates:[], openPrayers:[], editing:null, updating:null, recording:null, dbBehind:false,
+  leaderNotes:[], leaderNotesMissing:false, reads:[], members:[], updates:[], openPrayers:[], editing:null, updating:null, recording:null, dbBehind:false,
   drafts:{}, replyTo:null, pendingPhoto:null, sending:false, unread:0, stickBottom:true, present:false, joinName:"",
 };
 const currentChapter = () => S.chapters.find(c=>c.id===S.chapterId) || null;
@@ -650,6 +660,10 @@ async function loadNotes(){
     S.dbBehind = false;
   }catch{ S.reads=[]; S.openPrayers=[]; S.updates=[]; S.dbBehind=true; }
   S.noteReacts = await api.reactions("note", [...S.notes, ...S.openPrayers].map(n=>n.id));
+  if (S.me?.is_leader){
+    try{ S.leaderNotes = await api.leaderNotes(S.chapterId); S.leaderNotesMissing = false; }
+    catch{ S.leaderNotes = []; S.leaderNotesMissing = true; }
+  } else S.leaderNotes = [];
 }
 async function loadMembers(){ try{ S.members = await api.memberNames(); }catch{ S.members=[]; } }
 async function loadMessages(){
@@ -674,7 +688,7 @@ async function flush(){
     }
     if (t.has("skipped_sundays")) await loadSkips();
     if (t.has("chapters")) await loadChapters();
-    if (t.has("chapters") || t.has("notes") || t.has("reactions") || t.has("chapter_reads") || t.has("note_updates")) await loadNotes();
+    if (t.has("chapters") || t.has("notes") || t.has("reactions") || t.has("chapter_reads") || t.has("note_updates") || t.has("leader_notes")) await loadNotes();
     if (t.has("messages") || t.has("reactions")) await loadMessages();
     render();
   }catch(e){ toast(e.message); }
@@ -873,6 +887,7 @@ function sundayView(){
       canPresent() ? h("div", {class:"sunday-btns"},
         h("button", {class:"btn ghost", onclick:togglePresent}, S.present ? "Exit presentation" : "📺 Present on a TV"),
         S.present ? null : h("button", {class:"btn ghost", onclick:openReport}, "🖨 Print report")) : null),
+    S.me.is_leader && !S.present ? leaderNotesCard(c) : null,
     !shown("question") ? null : block("❓ Questions to discuss", qs, (n,i) => h("li", {class:"q"+(n.done?" done":"")},
       S.me.is_leader
         ? h("input", {type:"checkbox", checked:!!n.done, "aria-label":"Mark discussed", onchange:e=>markDone(n, e.target.checked)})
@@ -1054,17 +1069,21 @@ function editForm(type, x){
   const key = `edit-${type}-${x.id}`;
   return h("form", {class:"add edit", onsubmit:e=>{ e.preventDefault(); saveEdit(type, x, key); }},
     h("textarea", {rows:3, "data-draft":key, "aria-label":"Edit",
-      ...(x.section==="crossref" ? assistAttrs(key) : { oninput:e=>S.drafts[key]=e.target.value })}, S.drafts[key]??x.body),
+      ...(x.section==="crossref" || type==="leader" ? assistAttrs(key) : { oninput:e=>S.drafts[key]=e.target.value })}, S.drafts[key]??x.body),
     micBtn(key),
     h("div", {class:"edit-btns"},
       h("button", {class:"btn small"}, "Save"),
       h("button", {type:"button", class:"linkish small", onclick:()=>{ S.editing=null; render(); }}, "Cancel")),
-    x.section==="crossref" ? assistBoxes(key) : null);
+    x.section==="crossref" || type==="leader" ? assistBoxes(key) : null);
 }
 function saveEdit(type, x, key){
   const body = (S.drafts[key]||"").trim(); if (!body) return toast("A post can't be empty. Use 🗑 to delete it instead.");
-  run(async()=>{ type==="note" ? await api.updateNote(x.id, {body}) : await api.editMessage(x.id, body); S.editing=null; delete S.drafts[key]; },
-      type==="note" ? loadNotes : loadMessages);
+  run(async()=>{
+      if (type==="note") await api.updateNote(x.id, {body});
+      else if (type==="leader") await api.updateLeaderNote(x.id, body);
+      else await api.editMessage(x.id, body);
+      S.editing=null; delete S.drafts[key]; },
+    type==="message" ? loadMessages : loadNotes);
 }
 function updateForm(n){
   const key = `upd-${n.id}`;
@@ -1191,6 +1210,29 @@ const assistAttrs = key => ({
 });
 const assistBoxes = key => [h("div", {class:"suggest", "data-for":key}), h("div", {class:"live-preview", "data-for":key})];
 
+/* ---- private leader notes (Sunday tab) ---- */
+function leaderNotesCard(c){
+  const key = `leader-${c.id}`;
+  if (S.leaderNotesMissing) return h("section", {class:"card leader-card"}, h("h2", {}, "🔒 Leader notes"),
+    h("p", {class:"hint"}, "To use private leader notes, run upgrade-9-leader-notes.sql in Supabase."));
+  return h("section", {class:"card leader-card"},
+    h("h2", {}, "🔒 Leader notes"),
+    h("p", {class:"hint"}, "Only leaders can see these: lesson plan, talking points, reminders. They never show on the TV or in GroupMe."),
+    S.leaderNotes.length ? h("ul", {class:"notes"}, S.leaderNotes.map(n => h("li", {class:"note"},
+      h("div", {class:"meta"}, h("strong",{}, n.author_name), " · ", when(n.created_at), n.edited_at ? " (edited)" : ""),
+      isEditing("leader", n) ? editForm("leader", n) : [h("div", {class:"body"}, n.body), refsBlock(n.body)],
+      isEditing("leader", n) ? null : h("div", {class:"row"}, h("span"), h("div", {class:"actions"},
+        h("button", {class:"linkish small", onclick:()=>startEdit("leader", n)}, "Edit"),
+        h("button", {class:"icon-btn", title:"Delete", "aria-label":"Delete", onclick:()=>{ if (confirm("Delete this leader note?")) run(()=>api.deleteLeaderNote(n.id), loadNotes); }}, "🗑")))))) : null,
+    h("form", {class:"add", onsubmit:e=>{ e.preventDefault();
+        const body=(S.drafts[key]||"").trim(); if (!body) return;
+        run(async()=>{ await api.addLeaderNote(c.id, body); S.drafts[key]=""; }, loadNotes); }},
+      h("textarea", {rows:3, placeholder:"Add a leader note: opening question, key points, who's bringing snacks…", "data-draft":key, "aria-label":"Leader note", ...assistAttrs(key)}, S.drafts[key]||""),
+      micBtn(key),
+      h("button", {class:"btn"}, "Save")),
+    assistBoxes(key));
+}
+
 /* ---- printable report ---- */
 function openReport(){
   if (!canPresent()) return;
@@ -1199,13 +1241,14 @@ function openReport(){
     .filter(([k])=>shown(k));
   const dlg = h("dialog", {},
     h("form", {onsubmit:e=>{ e.preventDefault(); const f=e.target.elements;
-        const pick = { sections: opts.map(([k])=>k).filter(k=>f["r_"+k].checked), names:f.r_names.checked, reads:f.r_reads?.checked };
+        const pick = { sections: opts.map(([k])=>k).filter(k=>f["r_"+k].checked), names:f.r_names.checked, reads:f.r_reads?.checked, leader:f.r_leader?.checked };
         dlg.close(); dlg.remove(); printReport(c, pick); }},
       h("h2", {}, "🖨 Print report"),
       h("p", {class:"hint"}, `${c.reference}${c.week_of ? ", " + fmtWeek(c.week_of) : ""}. Choose what to include:`),
       opts.map(([k,label]) => h("label", {class:"check"}, h("input", {type:"checkbox", name:"r_"+k, checked:true}), " ", label)),
       h("label", {class:"check"}, h("input", {type:"checkbox", name:"r_names", checked:true}), " Show who wrote each item"),
       S.me.is_leader && !S.dbBehind ? h("label", {class:"check"}, h("input", {type:"checkbox", name:"r_reads", checked:false}), " Who has read the chapter") : null,
+      S.me.is_leader && S.leaderNotes.length ? h("label", {class:"check"}, h("input", {type:"checkbox", name:"r_leader", checked:false}), " 🔒 Leader notes (for your copy)") : null,
       h("p", {class:"hint"}, "Tip: in the print window you can also choose “Save as PDF.”"),
       h("div", {class:"dlg-actions"},
         h("button", {type:"button", class:"btn ghost", onclick:()=>{ dlg.close(); dlg.remove(); }}, "Cancel"),
@@ -1238,6 +1281,7 @@ function printReport(c, pick){
     h("div", {class:"p-class"}, CONFIG.CLASS_NAME),
     h("h1", {}, c.reference),
     h("div", {class:"p-sub"}, [c.theme, c.week_of ? fmtWeek(c.week_of) : null].filter(Boolean).join("  ·  ")),
+    pick.leader ? h("section", {}, h("h2", {}, "Leader notes"), h("ul", {}, S.leaderNotes.map(n=>h("li", {}, n.body)))) : null,
     pick.reads ? h("p", {}, h("strong", {}, `Read the chapter (${readers.length}${S.members.length ? " of " + S.members.length : ""}): `), readers.join(", ") || "none yet") : null,
     sections,
     h("div", {class:"p-foot"}, `Printed ${new Date().toLocaleDateString([], {month:"long", day:"numeric", year:"numeric"})}`)].flat(Infinity).filter(Boolean));
