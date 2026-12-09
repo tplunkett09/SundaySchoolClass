@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sunday School Notes</title>
+<meta name="theme-color" content="#2f5d50">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sunday School">
+<style>
+:root{
+  --bg:#f7f3ec; --card:#fffdf9; --ink:#2a2622; --muted:#7a7066; --line:#e7ddcf;
+  --accent:#2f5d50; --accent-soft:#e6efea; --gold:#f2c46d; --danger:#a3402e;
+  --radius:14px; font-size:17px;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;line-height:1.45;-webkit-text-size-adjust:100%}
+h1,h2,.serif{font-family:Georgia,"Iowan Old Style","Palatino Linotype",serif;font-weight:600}
+h1{font-size:1.9rem;margin:.1rem 0 .2rem;line-height:1.15}
+h2{font-size:1.15rem;margin:0 0 .15rem;display:flex;align-items:center;gap:.45rem}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer}
+
+/* header */
+header.top{position:sticky;top:0;z-index:10;background:var(--accent);color:#fff;padding:calc(env(safe-area-inset-top) + .55rem) 1rem 0}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:1rem;max-width:760px;margin:0 auto}
+.brand{display:flex;align-items:center;gap:.5rem;font-family:Georgia,serif;font-size:1.15rem;font-weight:600}
+.who{background:rgba(255,255,255,.12);border:0;color:#fff;border-radius:999px;padding:.3rem .8rem;font-size:.85rem}
+.tabs{display:flex;max-width:760px;margin:.35rem auto 0}
+.tab{flex:1;position:relative;background:none;border:0;border-bottom:3px solid transparent;color:#cfe0d8;font-weight:600;padding:.6rem .25rem .55rem}
+.tab.active{color:#fff;border-bottom-color:var(--gold)}
+.badge{display:inline-block;min-width:1.25rem;padding:0 .35rem;margin-left:.3rem;border-radius:999px;background:var(--gold);color:#3a2c00;font-size:.75rem;line-height:1.25rem}
+.demo{background:#fff4d6;color:#6b4e00;font-size:.85rem;padding:.45rem 1rem;text-align:center}
+
+main{max-width:760px;margin:0 auto;padding:1rem 1rem 3rem}
+main.tab-chat{padding-bottom:9rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:1rem 1rem .9rem;margin-bottom:1rem;box-shadow:0 1px 0 rgba(0,0,0,.02)}
+.hint{color:var(--muted);font-size:.88rem;margin:0 0 .6rem}
+.count{margin-left:auto;font-family:-apple-system,sans-serif;font-size:.8rem;color:var(--muted);font-weight:500}
+.eyebrow{text-transform:uppercase;letter-spacing:.08em;font-size:.75rem;color:var(--muted);font-weight:600}
+.theme{margin:.1rem 0 0;color:#4d463f;font-style:italic}
+.hero{padding:.4rem .2rem 1rem}
+
+/* controls */
+.btn{background:var(--accent);color:#fff;border:0;border-radius:10px;padding:.6rem 1.05rem;font-weight:600;white-space:nowrap}
+.btn:disabled{opacity:.6}
+.btn.ghost{background:var(--accent-soft);color:var(--accent)}
+.btn.wide{width:100%;padding:.8rem}
+.btn.small{padding:.45rem .8rem;font-size:.9rem}
+.linkish{background:none;border:0;color:var(--accent);padding:.25rem .35rem;font-weight:600}
+.linkish.small{font-size:.85rem}
+.linkish.danger{color:var(--danger)}
+.icon-btn{background:none;border:0;padding:.25rem .4rem;font-size:1rem;opacity:.65}
+.icon-btn:hover{opacity:1}
+textarea,input[type=text],input[type=password],input[type=date],select{width:100%;border:1px solid var(--line);background:#fff;border-radius:10px;padding:.6rem .7rem}
+textarea{resize:vertical;min-height:2.8rem}
+textarea:focus,input:focus,select:focus{outline:2px solid var(--accent);outline-offset:-1px;border-color:transparent}
+.picker{display:flex;gap:.6rem;align-items:center;margin-bottom:.4rem}
+.picker select{flex:1}
+form.add{display:flex;gap:.5rem;align-items:flex-end;margin-top:.5rem}
+form.add textarea{flex:1}
+
+/* notes */
+ul.notes,ul.chat,ul.plain{list-style:none;margin:0;padding:0}
+.note{border-top:1px solid var(--line);padding:.65rem 0 .35rem}
+.note:first-child{border-top:0}
+.meta{font-size:.8rem;color:var(--muted)}
+.meta strong{color:var(--ink);font-weight:600}
+.body{white-space:pre-wrap;overflow-wrap:anywhere;margin:.15rem 0 .25rem}
+.row{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap}
+.pill{display:inline-block;margin-left:.4rem;background:var(--accent-soft);color:var(--accent);border-radius:999px;padding:0 .5rem;font-size:.72rem;font-weight:600}
+.note.done .body{color:var(--muted)}
+.reacts{display:flex;gap:.3rem;flex-wrap:wrap}
+.react{border:1px solid var(--line);background:#fff;border-radius:999px;padding:.12rem .5rem;font-size:.9rem;display:inline-flex;gap:.25rem;align-items:center}
+.react.zero{opacity:.45;border-color:transparent;background:transparent}
+.react.zero:hover{opacity:.9}
+.react.on{background:var(--accent-soft);border-color:#b9d1c6}
+.react span{font-size:.78rem;font-weight:600;color:var(--accent)}
+
+/* chat */
+.msg{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:.6rem .8rem .4rem;margin:0 2.5rem .6rem 0}
+.msg.mine{margin:0 0 .6rem 2.5rem;background:#eef5f1;border-color:#d4e4dc}
+.msg img{display:block;max-width:100%;max-height:340px;border-radius:10px;margin:.35rem 0}
+.quote{border-left:3px solid var(--gold);padding:.1rem .5rem;margin:.25rem 0;font-size:.85rem;color:#5a5249;background:rgba(242,196,109,.12);border-radius:0 6px 6px 0}
+.actions{display:flex;align-items:center;gap:.1rem;flex-wrap:wrap}
+.day{text-align:center;font-size:.75rem;color:var(--muted);margin:.8rem 0 .5rem;text-transform:uppercase;letter-spacing:.06em}
+#composer{position:fixed;left:0;right:0;bottom:0;z-index:9;background:var(--card);border-top:1px solid var(--line);padding:.6rem 1rem calc(.6rem + env(safe-area-inset-bottom))}
+#composer > *{max-width:760px;margin-left:auto;margin-right:auto}
+.compose-row{display:flex;gap:.5rem;align-items:flex-end}
+.compose-row textarea{flex:1;max-height:9rem}
+.photo{cursor:pointer;font-size:1.35rem;opacity:.8;padding:.45rem .2rem}
+.replying{font-size:.85rem;color:var(--muted);margin-bottom:.4rem;padding-right:2rem;position:relative}
+.replying .icon-btn{position:absolute;right:0;top:-.2rem}
+
+/* sunday */
+.sunday-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:.8rem;padding:.4rem .2rem 1rem}
+.q{display:flex;gap:.7rem;align-items:flex-start;padding:.6rem 0;border-top:1px solid var(--line)}
+.q:first-child{border-top:0}
+.q input[type=checkbox]{width:1.3rem;height:1.3rem;margin-top:.2rem;accent-color:var(--accent);flex:none}
+.q.done .body{text-decoration:line-through;color:var(--muted)}
+.num{flex:none;width:1.7rem;height:1.7rem;border-radius:50%;background:var(--accent-soft);color:var(--accent);font-weight:700;display:grid;place-items:center;font-size:.85rem;margin-top:.1rem}
+body.present{font-size:24px;background:#fffdf9}
+body.present header.top,body.present .picker,body.present .demo{display:none}
+body.present main{max-width:1100px;padding-top:2rem}
+body.present .card{border:0;box-shadow:none;background:transparent}
+body.present h1{font-size:2.6rem}
+
+/* join + misc */
+.join{min-height:100vh;display:grid;place-items:center;padding:1.2rem}
+.join .card{width:100%;max-width:420px;padding:1.6rem}
+.join label{display:block;font-weight:600;font-size:.9rem;margin:.8rem 0 .3rem}
+.join details{margin-top:.8rem;color:var(--muted);font-size:.9rem}
+.join h1{text-align:center}
+.logo-big{font-size:2.6rem;text-align:center}
+.center{text-align:center}
+.error{color:var(--danger);font-weight:600;font-size:.9rem}
+.empty{text-align:center;color:var(--muted);padding:2.5rem 1rem}
+dialog{border:0;border-radius:var(--radius);padding:1.3rem;width:min(92vw,420px);box-shadow:0 20px 60px rgba(0,0,0,.25)}
+dialog::backdrop{background:rgba(30,25,20,.45)}
+dialog label{display:block;font-weight:600;font-size:.9rem;margin:.7rem 0 .3rem}
+.dlg-actions{display:flex;justify-content:flex-end;gap:.5rem;margin-top:1.1rem}
+#toast{position:fixed;left:50%;bottom:6.5rem;transform:translateX(-50%);background:#2a2622;color:#fff;padding:.6rem 1rem;border-radius:10px;font-size:.9rem;opacity:0;pointer-events:none;transition:opacity .2s;z-index:50;max-width:90vw}
+#toast.show{opacity:1}
+@media (max-width:520px){ h1{font-size:1.6rem} .msg,.msg.mine{margin-left:0;margin-right:0} }
+</style>
+</head>
+<body>
+<div id="app"><p class="empty">Loading…</p></div>
+<div id="toast" role="status"></div>
+
+<script>
+/* ================================================================
+   SETTINGS — edit these three lines after you create Supabase.
+   Leave them as-is to try the site in demo mode.
+   ================================================================ */
+const CONFIG = {
+  CLASS_NAME: "Sunday School Class",
+  SUPABASE_URL: "https://YOUR-PROJECT-ID.supabase.co",
+  SUPABASE_ANON_KEY: "YOUR-ANON-PUBLIC-KEY",
+};
+/* ================================================================ */
+
+const DEMO = /YOUR-PROJECT-ID/.test(CONFIG.SUPABASE_URL);
+const SECTIONS = [
+  { key:"stood_out", icon:"📖", label:"What stood out", hint:"A verse or idea that caught your attention this week.", ph:"e.g. Verse 5 really spoke to me because…" },
+  { key:"question",  icon:"❓", label:"Questions for Sunday", hint:"Something you'd like the class to talk about.", ph:"Ask a question for Sunday…" },
+  { key:"crossref",  icon:"🔎", label:"Cross-references & things I looked up", hint:"Related passages, word meanings, history, commentary.", ph:"e.g. Romans 5:3–5 says something similar…" },
+  { key:"prayer",    icon:"🙏", label:"Prayer requests", hint:"Share what the class can be praying for.", ph:"Add a prayer request…" },
+];
+const EMOJIS = ["👍","❤️","🙏","🙌"];
+const isTouch = matchMedia("(pointer:coarse)").matches;
+
+/* ---------- tiny helpers ---------- */
+const $ = (s, el=document) => el.querySelector(s);
+function h(tag, attrs, ...kids){
+  const el = document.createElement(tag);
+  for (const [k,v] of Object.entries(attrs||{})){
+    if (v==null || v===false) continue;
+    if (k==="class") el.className = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v===true ? "" : v);
+  }
+  for (const kid of kids.flat(Infinity)){
+    if (kid==null || kid===false || kid==="") continue;
+    el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  }
+  return el;
+}
+const pad = n => String(n).padStart(2,"0");
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+function nextSunday(){ const d=new Date(); d.setDate(d.getDate() + ((7-d.getDay())%7)); return ymd(d); }
+function parseYmd(s){ const [y,m,d]=s.split("-").map(Number); return new Date(y,m-1,d); }
+const fmtWeek = s => s ? "Sunday, " + parseYmd(s).toLocaleDateString([], {month:"long", day:"numeric"}) : "";
+const shortDate = s => s ? parseYmd(s).toLocaleDateString([], {month:"short", day:"numeric"}) : "";
+function when(ts){
+  const d=new Date(ts), now=new Date();
+  const t=d.toLocaleTimeString([], {hour:"numeric", minute:"2-digit"});
+  if (d.toDateString()===now.toDateString()) return t;
+  if ((now-d)/864e5 < 6) return d.toLocaleDateString([], {weekday:"short"})+" "+t;
+  return d.toLocaleDateString([], {month:"short", day:"numeric"});
+}
+function dayLabel(ts){
+  const d=new Date(ts), now=new Date(), y=new Date(); y.setDate(now.getDate()-1);
+  if (d.toDateString()===now.toDateString()) return "Today";
+  if (d.toDateString()===y.toDateString()) return "Yesterday";
+  return d.toLocaleDateString([], {weekday:"long", month:"short", day:"numeric"});
+}
+const clip = (s,n) => (s||"").length>n ? s.slice(0,n-1)+"…" : (s||"");
+const safeImg = u => typeof u==="string" && (/^https:\/\//.test(u) || /^data:image\//.test(u));
+let toastTimer;
+function toast(msg){ const t=$("#toast"); t.textContent=msg; t.classList.add("show"); clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove("show"), 2800); }
+function loadScript(src){ return new Promise((ok,fail)=>{ const s=document.createElement("script"); s.src=src; s.onload=ok; s.onerror=()=>fail(new Error("Couldn't load "+src)); document.head.append(s); }); }
+async function resizeImage(file, max=1600){
+  try{
+    const img = await createImageBitmap(file);
+    const k = Math.min(1, max/Math.max(img.width, img.height));
+    const c = document.createElement("canvas"); c.width=Math.round(img.width*k); c.height=Math.round(img.height*k);
+    c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+    return await new Promise(r=>c.toBlob(r,"image/jpeg",0.85));
+  }catch{ return file; }
+}
+
+/* ================================================================
+   DATA LAYER — Supabase (live) or browser-only demo
+   ================================================================ */
+function supabaseApi(){
+  const sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
+  let me = null;
+  const ok = ({data, error}) => { if (error) throw new Error(error.message); return data; };
+  return {
+    async restore(){
+      const { data:{ session } } = await sb.auth.getSession();
+      if (!session) return null;
+      const rows = ok(await sb.from("members").select("*").eq("user_id", session.user.id));
+      return (me = rows[0] || null);
+    },
+    async join(name, code, leader){
+      const { data:{ session } } = await sb.auth.getSession();
+      if (!session) ok(await sb.auth.signInAnonymously());
+      return (me = ok(await sb.rpc("join_class", { p_name:name, p_passcode:code, p_leader_code:leader||null })));
+    },
+    async leave(){ await sb.auth.signOut(); me=null; },
+    chapters: async () => ok(await sb.from("chapters").select("*").order("week_of",{ascending:false, nullsFirst:false}).order("id",{ascending:false})),
+    addChapter: async c => ok(await sb.from("chapters").insert(c).select().single()),
+    deleteChapter: async id => ok(await sb.from("chapters").delete().eq("id", id)),
+    notes: async cid => ok(await sb.from("notes").select("*").eq("chapter_id", cid).order("created_at")),
+    addNote: async n => ok(await sb.from("notes").insert(n)),
+    updateNote: async (id,p) => ok(await sb.from("notes").update(p).eq("id", id)),
+    deleteNote: async id => ok(await sb.from("notes").delete().eq("id", id)),
+    messages: async () => ok(await sb.from("messages").select("*").order("created_at",{ascending:false}).limit(200)).reverse(),
+    addMessage: async m => ok(await sb.from("messages").insert(m)),
+    deleteMessage: async id => ok(await sb.from("messages").delete().eq("id", id)),
+    reactions: async (type, ids) => ids.length ? ok(await sb.from("reactions").select("*").eq("target_type",type).in("target_id",ids)) : [],
+    async toggleReaction(type, id, emoji){
+      const mine = ok(await sb.from("reactions").select("id").match({ target_type:type, target_id:id, emoji, user_id:me.user_id }));
+      if (mine.length) ok(await sb.from("reactions").delete().eq("id", mine[0].id));
+      else ok(await sb.from("reactions").insert({ target_type:type, target_id:id, emoji }));
+    },
+    async uploadPhoto(blob){
+      const path = `${me.user_id}/${Date.now()}.jpg`;
+      ok(await sb.storage.from("photos").upload(path, blob, { contentType:"image/jpeg" }));
+      return sb.storage.from("photos").getPublicUrl(path).data.publicUrl;
+    },
+    subscribe(cb){
+      const ch = sb.channel("class-live");
+      for (const t of ["chapters","notes","messages","reactions"])
+        ch.on("postgres_changes", { event:"*", schema:"public", table:t }, p => cb(t, p));
+      ch.subscribe();
+    },
+  };
+}
+
+function demoApi(){
+  const KEY = "sunday-school-demo-v1";
+  let db; try{ db = JSON.parse(localStorage.getItem(KEY)); }catch{}
+  if (!db) db = seed();
+  const listeners = [];
+  const save = () => { try{ localStorage.setItem(KEY, JSON.stringify(db)); }catch{} };
+  const emit = (t, p) => { save(); listeners.forEach(cb => cb(t, p)); };
+  const nid = () => ++db.seq;
+  const now = () => new Date().toISOString();
+  const copy = v => JSON.parse(JSON.stringify(v));
+  function seed(){
+    const sun = nextSunday(), last = parseYmd(sun); last.setDate(last.getDate()-7);
+    const ago = h => new Date(Date.now()-h*36e5).toISOString();
+    const L={id:"u1",n:"Linda R."}, T={id:"u2",n:"Tom B."}, M={id:"u3",n:"Mark S."};
+    const note=(id,c,s,u,body,h)=>({id,chapter_id:c,section:s,body,author_id:u.id,author_name:u.n,created_at:ago(h),done:false});
+    return { seq:100, me:null,
+      chapters:[
+        {id:1, reference:"James 1", theme:"Joy in trials, wisdom from God", week_of:sun},
+        {id:2, reference:"Philippians 4", theme:"Contentment and peace", week_of:ymd(last)},
+      ],
+      notes:[
+        note(10,1,"stood_out",L,"Verse 5: if any of you lack wisdom, let him ask of God. I really needed that reminder this week.",50),
+        note(11,1,"stood_out",T,"Verse 22: be doers of the word, and not hearers only. Convicting!",30),
+        note(12,1,"question",M,"What does \"count it all joy\" look like when you're in the middle of a hard season? Is joy a feeling or a choice?",28),
+        note(13,1,"question",L,"How do verses 13–15 fit with \"lead us not into temptation\" in the Lord's Prayer?",20),
+        note(14,1,"crossref",T,"Romans 5:3–5 says something very similar about trials producing patience and hope.",18),
+        note(15,1,"prayer",M,"My mom's surgery is Thursday. Prayers for the doctors and a quick recovery.",6),
+        note(16,2,"question",L,"Is contentment something we learn (v.11) or something given to us?",200),
+      ],
+      messages:[
+        {id:30, body:"Anyone else read James 1 in a second translation this week? It really opened up verse 2 for me.", author_id:L.id, author_name:L.n, created_at:ago(26), reply_to:null, photo_url:null},
+        {id:31, body:"Good idea. I'll bring my study Bible Sunday so we can compare.", author_id:T.id, author_name:T.n, created_at:ago(25), reply_to:30, photo_url:null},
+        {id:32, body:"Coffee and donuts are on me this week ☕🍩", author_id:M.id, author_name:M.n, created_at:ago(3), reply_to:null, photo_url:null},
+      ],
+      reactions:[
+        {id:40,target_type:"note",target_id:12,emoji:"👍",user_id:"u1"},{id:41,target_type:"note",target_id:12,emoji:"👍",user_id:"u2"},
+        {id:42,target_type:"note",target_id:15,emoji:"🙏",user_id:"u1"},{id:43,target_type:"note",target_id:15,emoji:"🙏",user_id:"u2"},
+        {id:44,target_type:"message",target_id:32,emoji:"🙌",user_id:"u1"},{id:45,target_type:"note",target_id:10,emoji:"❤️",user_id:"u3"},
+      ],
+    };
+  }
+  const me = () => db.me;
+  return {
+    async restore(){ return db.me; },
+    async join(name, code, leader){
+      if (code.trim().toLowerCase()!=="demo") throw new Error("Wrong class passcode. In demo mode it's: demo");
+      if (leader && leader.trim().toLowerCase()!=="leader") throw new Error("Wrong leader code. In demo mode it's: leader");
+      db.me = { user_id:"me", display_name:name.trim(), is_leader:!!leader }; save(); return db.me;
+    },
+    async leave(){ db.me=null; save(); },
+    chapters: async () => copy([...db.chapters].sort((a,b)=>(b.week_of||"").localeCompare(a.week_of||"") || b.id-a.id)),
+    async addChapter(c){ const row={id:nid(), ...c}; db.chapters.push(row); emit("chapters"); return copy(row); },
+    async deleteChapter(id){ db.chapters=db.chapters.filter(c=>c.id!==id); db.notes=db.notes.filter(n=>n.chapter_id!==id); emit("chapters"); },
+    notes: async cid => copy(db.notes.filter(n=>n.chapter_id===cid)),
+    async addNote(n){ db.notes.push({id:nid(), done:false, ...n, author_id:me().user_id, author_name:me().display_name, created_at:now()}); emit("notes"); },
+    async updateNote(id,p){ Object.assign(db.notes.find(n=>n.id===id)||{}, p); emit("notes"); },
+    async deleteNote(id){ db.notes=db.notes.filter(n=>n.id!==id); emit("notes"); },
+    messages: async () => copy(db.messages.slice(-200)),
+    async addMessage(m){ db.messages.push({id:nid(), ...m, author_id:me().user_id, author_name:me().display_name, created_at:now()}); emit("messages", {eventType:"INSERT", new:{author_id:me().user_id}}); },
+    async deleteMessage(id){ db.messages=db.messages.filter(m=>m.id!==id); emit("messages"); },
+    reactions: async (type, ids) => copy(db.reactions.filter(r=>r.target_type===type && ids.includes(r.target_id))),
+    async toggleReaction(type, id, emoji){
+      const i = db.reactions.findIndex(r=>r.target_type===type && r.target_id===id && r.emoji===emoji && r.user_id===me().user_id);
+      if (i>=0) db.reactions.splice(i,1); else db.reactions.push({id:nid(), target_type:type, target_id:id, emoji, user_id:me().user_id});
+      emit("reactions");
+    },
+    uploadPhoto: blob => new Promise(r=>{ const f=new FileReader(); f.onload=()=>r(f.result); f.readAsDataURL(blob); }),
+    subscribe(cb){ listeners.push(cb); },
+  };
+}
+
+/* ================================================================
+   APP STATE + LOADING
+   ================================================================ */
+let api;
+const S = {
+  me:null, tab:(["study","chat","sunday"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "study"),
+  chapters:[], chapterId:null, notes:[], noteReacts:[], messages:[], msgReacts:[],
+  drafts:{}, replyTo:null, pendingPhoto:null, sending:false, unread:0, stickBottom:true, present:false, joinName:"",
+};
+const currentChapter = () => S.chapters.find(c=>c.id===S.chapterId) || null;
+
+async function loadChapters(){
+  S.chapters = await api.chapters();
+  if (!currentChapter()){
+    const today = ymd(new Date());
+    const upcoming = S.chapters.filter(c=>c.week_of && c.week_of>=today).sort((a,b)=>a.week_of.localeCompare(b.week_of))[0];
+    S.chapterId = (upcoming || S.chapters[0])?.id ?? null;
+  }
+}
+async function loadNotes(){
+  if (!S.chapterId){ S.notes=[]; S.noteReacts=[]; return; }
+  S.notes = await api.notes(S.chapterId);
+  S.noteReacts = await api.reactions("note", S.notes.map(n=>n.id));
+}
+async function loadMessages(){
+  S.messages = await api.messages();
+  S.msgReacts = await api.reactions("message", S.messages.map(m=>m.id));
+}
+
+const pending = new Set(); let flushTimer;
+function onChange(table, payload){
+  if (table==="messages" && payload?.eventType==="INSERT" && S.tab!=="chat" && payload.new?.author_id!==S.me?.user_id) S.unread++;
+  pending.add(table); clearTimeout(flushTimer); flushTimer = setTimeout(flush, 150);
+}
+async function flush(){
+  const t = new Set(pending); pending.clear();
+  try{
+    if (t.has("chapters")) await loadChapters();
+    if (t.has("chapters") || t.has("notes") || t.has("reactions")) await loadNotes();
+    if (t.has("messages") || t.has("reactions")) await loadMessages();
+    render();
+  }catch(e){ toast(e.message); }
+}
+
+/* ================================================================
+   RENDERING
+   ================================================================ */
+function render(){
+  const a = document.activeElement, focusKey = a?.dataset?.draft;
+  const sel = focusKey ? [a.selectionStart, a.selectionEnd] : null;
+  const y = scrollY, nearBottom = innerHeight + scrollY >= document.body.scrollHeight - 120;
+
+  const view = S.tab==="chat" ? chatView() : S.tab==="sunday" ? sundayView() : studyView();
+  $("#app").replaceChildren(...[header(), h("main", {class:"tab-"+S.tab}, view), S.tab==="chat" ? composer() : null].flat().filter(Boolean));
+
+  if (focusKey){ const el = document.querySelector(`[data-draft="${CSS.escape(focusKey)}"]`); if (el){ el.focus({preventScroll:true}); try{ el.setSelectionRange(...sel); }catch{} } }
+  if (S.tab==="chat" && (S.stickBottom || nearBottom)){ scrollTo(0, document.body.scrollHeight); S.stickBottom=false; }
+  else scrollTo(0, y);
+}
+
+function header(){
+  const tab = (key, label, badge) => h("button", {class:"tab"+(S.tab===key?" active":""), onclick:()=>setTab(key)}, label, badge ? h("span",{class:"badge"}, badge) : null);
+  return [
+    h("header", {class:"top"},
+      h("div", {class:"bar"},
+        h("div", {class:"brand"}, h("span",{},"📖"), CONFIG.CLASS_NAME),
+        h("button", {class:"who", onclick:signOut, title:"Switch name or sign out"}, S.me.display_name + (S.me.is_leader ? " · Leader" : ""))),
+      h("nav", {class:"tabs"}, tab("study","Study"), tab("chat","Chat", S.unread), tab("sunday","Sunday"))),
+    DEMO ? h("div", {class:"demo"}, "Demo mode: posts are saved in this browser only. Add your Supabase keys to go live.") : null];
+}
+function setTab(t){
+  S.tab=t; if (t==="chat"){ S.unread=0; S.stickBottom=true; }
+  history.replaceState(null, "", "#"+t);
+  render(); if (t!=="chat") scrollTo(0,0);
+}
+
+function chapterPicker(){
+  return h("div", {class:"picker"},
+    h("select", {"aria-label":"Choose a chapter", onchange:async e=>{ S.chapterId=Number(e.target.value); await loadNotes(); render(); }},
+      S.chapters.map(c => h("option", {value:c.id, selected:c.id===S.chapterId}, c.reference + (c.week_of ? "  ·  " + shortDate(c.week_of) : "")))),
+    S.me.is_leader ? h("button", {class:"btn ghost small", onclick:openChapterDialog}, "+ New chapter") : null);
+}
+function noChapters(){
+  return h("div", {class:"empty"},
+    h("p", {}, S.me.is_leader ? "Add this week's chapter to get started." : "Your leader hasn't added this week's chapter yet. Check back soon, or say hi in Chat!"),
+    S.me.is_leader ? h("button", {class:"btn", onclick:openChapterDialog}, "+ Add a chapter") : null);
+}
+
+/* ---- Study tab ---- */
+function studyView(){
+  const c = currentChapter(); if (!c) return noChapters();
+  return [
+    chapterPicker(),
+    h("div", {class:"hero"},
+      h("div", {class:"eyebrow"}, c.week_of ? "For " + fmtWeek(c.week_of) : "This week"),
+      h("h1", {}, c.reference), c.theme ? h("p", {class:"theme"}, c.theme) : null,
+      S.me.is_leader ? h("button", {class:"linkish danger small", onclick:()=>deleteChapter(c)}, "Delete chapter") : null),
+    SECTIONS.map(sec => sectionCard(c, sec)),
+  ];
+}
+function sectionCard(c, sec){
+  const notes = S.notes.filter(n=>n.section===sec.key), key = `note-${c.id}-${sec.key}`;
+  return h("section", {class:"card"},
+    h("h2", {}, h("span",{}, sec.icon), sec.label, h("span",{class:"count"}, notes.length || "")),
+    h("p", {class:"hint"}, sec.hint),
+    notes.length ? h("ul", {class:"notes"}, notes.map(noteItem)) : null,
+    h("form", {class:"add", onsubmit:e=>{ e.preventDefault(); postNote(c.id, sec.key, key); }},
+      h("textarea", {rows:2, placeholder:sec.ph, "data-draft":key, "aria-label":sec.label, oninput:e=>S.drafts[key]=e.target.value}, S.drafts[key]||""),
+      h("button", {class:"btn"}, "Post")));
+}
+function noteItem(n){
+  const canDel = n.author_id===S.me.user_id || S.me.is_leader;
+  return h("li", {class:"note"+(n.done?" done":"")},
+    h("div", {class:"meta"}, h("strong",{}, n.author_name), " · ", when(n.created_at), n.done ? h("span",{class:"pill"},"Discussed") : null),
+    h("div", {class:"body"}, n.body),
+    h("div", {class:"row"}, reactBar("note", n.id, S.noteReacts),
+      canDel ? h("button", {class:"icon-btn", title:"Delete", "aria-label":"Delete", onclick:()=>deleteNote(n)}, "🗑") : null));
+}
+function reactBar(type, id, list){
+  return h("div", {class:"reacts"}, EMOJIS.map(e => {
+    const rs = list.filter(r=>r.target_id===id && r.emoji===e), on = rs.some(r=>r.user_id===S.me.user_id);
+    return h("button", {class:"react"+(on?" on":"")+(rs.length?"":" zero"), "aria-pressed":String(on), "aria-label":`React ${e}`, onclick:()=>toggleReact(type,id,e)}, e, rs.length ? h("span",{}, rs.length) : null);
+  }));
+}
+
+/* ---- Chat tab ---- */
+function chatView(){
+  if (!S.messages.length) return h("div", {class:"empty"}, "No messages yet. Say hello! 👋");
+  const items = []; let lastDay = "";
+  for (const m of S.messages){
+    const d = new Date(m.created_at).toDateString();
+    if (d!==lastDay){ items.push(h("li", {class:"day"}, dayLabel(m.created_at))); lastDay=d; }
+    items.push(msgItem(m));
+  }
+  return h("ul", {class:"chat"}, items);
+}
+function msgItem(m){
+  const mine = m.author_id===S.me.user_id, parent = m.reply_to ? S.messages.find(x=>x.id===m.reply_to) : null;
+  return h("li", {class:"msg"+(mine?" mine":""), id:"m"+m.id},
+    h("div", {class:"meta"}, h("strong",{}, m.author_name), " · ", when(m.created_at)),
+    parent ? h("div", {class:"quote"}, h("strong",{}, parent.author_name+": "), clip(parent.body || "📷 Photo", 90)) : null,
+    m.body ? h("div", {class:"body"}, m.body) : null,
+    safeImg(m.photo_url) ? h("a", {href:m.photo_url, target:"_blank", rel:"noopener"}, h("img", {src:m.photo_url, alt:"Photo from "+m.author_name, loading:"lazy"})) : null,
+    h("div", {class:"row"}, reactBar("message", m.id, S.msgReacts),
+      h("div", {class:"actions"},
+        h("button", {class:"linkish small", onclick:()=>{ S.replyTo=m.id; render(); $("#composer textarea")?.focus(); }}, "Reply"),
+        m.body ? h("button", {class:"linkish small", title:"Add this to the Sunday questions", onclick:()=>saveToSunday(m)}, "⭐ Save to Sunday") : null,
+        (mine || S.me.is_leader) ? h("button", {class:"icon-btn", title:"Delete", "aria-label":"Delete", onclick:()=>deleteMessage(m)}, "🗑") : null)));
+}
+function composer(){
+  const parent = S.replyTo ? S.messages.find(x=>x.id===S.replyTo) : null;
+  return h("form", {id:"composer", onsubmit:e=>{ e.preventDefault(); sendMessage(); }},
+    parent ? h("div", {class:"replying"}, "Replying to ", h("strong",{}, parent.author_name), ": ", clip(parent.body || "Photo", 60),
+      h("button", {type:"button", class:"icon-btn", "aria-label":"Cancel reply", onclick:()=>{ S.replyTo=null; render(); }}, "✕")) : null,
+    S.pendingPhoto ? h("div", {class:"replying"}, "📷 Photo attached: ", clip(S.pendingPhoto.name, 30),
+      h("button", {type:"button", class:"icon-btn", "aria-label":"Remove photo", onclick:()=>{ S.pendingPhoto=null; render(); }}, "✕")) : null,
+    h("div", {class:"compose-row"},
+      h("label", {class:"photo", title:"Add a photo"}, "📷",
+        h("input", {type:"file", accept:"image/*", hidden:true, onchange:e=>{ S.pendingPhoto=e.target.files[0]||null; render(); }})),
+      h("textarea", {rows:1, placeholder:"Message the class…", "data-draft":"chat", "aria-label":"Message",
+        oninput:e=>S.drafts.chat=e.target.value,
+        onkeydown:e=>{ if (e.key==="Enter" && !e.shiftKey && !isTouch){ e.preventDefault(); sendMessage(); } }}, S.drafts.chat||""),
+      h("button", {class:"btn", disabled:S.sending}, S.sending ? "Sending…" : "Send")));
+}
+
+/* ---- Sunday tab ---- */
+function sundayView(){
+  const c = currentChapter(); if (!c) return noChapters();
+  const score = n => S.noteReacts.filter(r=>r.target_id===n.id).length;
+  const by = s => S.notes.filter(n=>n.section===s);
+  const qs = by("question").sort((a,b)=>score(b)-score(a) || a.id-b.id);
+  const block = (title, items, row, empty) => h("section", {class:"card"}, h("h2",{}, title),
+    items.length ? h("ul", {class:"plain"}, items.map(row)) : h("p", {class:"hint"}, empty));
+  const simple = n => h("li", {class:"q"}, h("div",{}, h("div",{class:"body"}, n.body), h("div",{class:"meta"}, "— ", n.author_name)));
+  return [
+    chapterPicker(),
+    h("div", {class:"sunday-head"},
+      h("div", {}, h("div",{class:"eyebrow"}, c.week_of ? fmtWeek(c.week_of) : "Sunday"), h("h1",{}, c.reference), c.theme ? h("p",{class:"theme"}, c.theme) : null),
+      h("button", {class:"btn ghost", onclick:togglePresent}, S.present ? "Exit presentation" : "📺 Present on a TV")),
+    block("❓ Questions to discuss", qs, (n,i) => h("li", {class:"q"+(n.done?" done":"")},
+      S.me.is_leader
+        ? h("input", {type:"checkbox", checked:!!n.done, "aria-label":"Mark discussed", onchange:e=>markDone(n, e.target.checked)})
+        : h("span", {class:"num"}, i+1),
+      h("div", {}, h("div",{class:"body"}, n.body),
+        h("div", {class:"meta"}, "— ", n.author_name, score(n) ? `  ·  ${score(n)} reaction${score(n)>1?"s":""}` : ""))),
+      "No questions yet. Add some on the Study tab, or ⭐ save them from Chat."),
+    block("📖 What stood out", by("stood_out"), simple, "Nothing posted yet."),
+    block("🔎 Cross-references", by("crossref"), simple, "Nothing posted yet."),
+    block("🙏 Prayer requests", by("prayer"), simple, "No prayer requests yet."),
+  ];
+}
+function togglePresent(){
+  S.present = !S.present; document.body.classList.toggle("present", S.present);
+  try{ if (S.present) document.documentElement.requestFullscreen?.(); else if (document.fullscreenElement) document.exitFullscreen(); }catch{}
+  render();
+}
+document.addEventListener("keydown", e=>{ if (e.key==="Escape" && S.present) togglePresent(); });
+document.addEventListener("fullscreenchange", ()=>{ if (!document.fullscreenElement && S.present) togglePresent(); });
+
+/* ================================================================
+   ACTIONS
+   ================================================================ */
+async function run(fn, after){ try{ await fn(); if (after) await after(); render(); }catch(e){ toast(e.message); } }
+
+function postNote(chapterId, section, key){
+  const body = (S.drafts[key]||"").trim(); if (!body) return;
+  run(async()=>{ await api.addNote({chapter_id:chapterId, section, body}); S.drafts[key]=""; }, loadNotes);
+}
+function deleteNote(n){ if (confirm("Delete this note?")) run(()=>api.deleteNote(n.id), loadNotes); }
+function markDone(n, done){ run(()=>api.updateNote(n.id, {done}), loadNotes); }
+function toggleReact(type, id, emoji){ run(()=>api.toggleReaction(type, id, emoji), type==="note" ? loadNotes : loadMessages); }
+
+async function sendMessage(){
+  const body = (S.drafts.chat||"").trim();
+  if ((!body && !S.pendingPhoto) || S.sending) return;
+  S.sending=true; render();
+  try{
+    let photo_url = null;
+    if (S.pendingPhoto) photo_url = await api.uploadPhoto(await resizeImage(S.pendingPhoto));
+    await api.addMessage({ body, photo_url, reply_to:S.replyTo||null });
+    S.drafts.chat=""; S.replyTo=null; S.pendingPhoto=null; S.stickBottom=true;
+    await loadMessages();
+  }catch(e){ toast(e.message); }
+  S.sending=false; render();
+}
+function deleteMessage(m){ if (confirm("Delete this message?")) run(()=>api.deleteMessage(m.id), loadMessages); }
+function saveToSunday(m){
+  const c = currentChapter();
+  if (!c) return toast("Ask your leader to add this week's chapter first.");
+  if (!confirm(`Add this to the Sunday questions for ${c.reference}?`)) return;
+  run(async()=>{
+    await api.addNote({ chapter_id:c.id, section:"question", body:`${m.body}\n(from ${m.author_name} in chat)` });
+    toast(`Saved to Sunday ⭐ (${c.reference})`);
+  }, loadNotes);
+}
+
+function openChapterDialog(){
+  const dlg = h("dialog", {},
+    h("form", {method:"dialog", onsubmit:async e=>{
+        e.preventDefault();
+        const f = new FormData(e.target);
+        try{
+          const row = await api.addChapter({ reference:f.get("reference").trim(), theme:f.get("theme").trim()||null, week_of:f.get("week_of")||null });
+          dlg.close(); dlg.remove();
+          await loadChapters(); S.chapterId=row.id; await loadNotes(); render(); toast(`${row.reference} added`);
+        }catch(err){ toast(err.message); }
+      }},
+      h("h2", {}, "Add a chapter"),
+      h("label", {for:"cRef"}, "Chapter"), h("input", {id:"cRef", name:"reference", type:"text", required:true, placeholder:"e.g. James 2"}),
+      h("label", {for:"cTheme"}, "Theme or title (optional)"), h("input", {id:"cTheme", name:"theme", type:"text", placeholder:"e.g. Faith and works"}),
+      h("label", {for:"cWeek"}, "Sunday we'll discuss it"), h("input", {id:"cWeek", name:"week_of", type:"date", value:nextSunday()}),
+      h("div", {class:"dlg-actions"},
+        h("button", {type:"button", class:"btn ghost", onclick:()=>{ dlg.close(); dlg.remove(); }}, "Cancel"),
+        h("button", {class:"btn"}, "Add chapter"))));
+  document.body.append(dlg); dlg.showModal();
+}
+function deleteChapter(c){
+  if (!confirm(`Delete ${c.reference} and all of its notes? This can't be undone.`)) return;
+  run(async()=>{ await api.deleteChapter(c.id); S.chapterId=null; await loadChapters(); }, loadNotes);
+}
+async function signOut(){
+  if (!confirm("Sign out? You can join again with the class passcode.")) return;
+  await api.leave(); location.reload();
+}
+
+/* ================================================================
+   JOIN SCREEN + STARTUP
+   ================================================================ */
+function renderJoin(error){
+  const field = (label, name, type, extra={}) => [h("label", {for:"j"+name}, label), h("input", {id:"j"+name, name, type, ...extra})];
+  $("#app").replaceChildren(h("div", {class:"join"}, h("div", {class:"card"},
+    h("div", {class:"logo-big"}, "📖"),
+    h("h1", {}, CONFIG.CLASS_NAME),
+    h("p", {class:"hint center"}, "Weekly notes, questions, prayer requests and chat for our class."),
+    DEMO ? h("p", {class:"demo"}, "Demo mode: the class passcode is “demo” and the leader code is “leader”.") : null,
+    h("form", {onsubmit:async e=>{
+        e.preventDefault();
+        const f = new FormData(e.target), name = f.get("name").trim();
+        S.joinName = name;
+        if (!name) return renderJoin("Please enter your name.");
+        const btn = e.target.querySelector("button"); btn.disabled=true; btn.textContent="Joining…";
+        try{ S.me = await api.join(name, f.get("code"), f.get("leader")); await start(); }
+        catch(err){ renderJoin(err.message); }
+      }},
+      field("Your name (as the class knows you)", "name", "text", {required:true, maxlength:40, autocomplete:"name", value:S.joinName, placeholder:"e.g. Linda R."}),
+      field("Class passcode", "code", "password", {required:true, autocomplete:"off"}),
+      h("details", {}, h("summary", {}, "I'm a class leader"), field("Leader code", "leader", "password", {autocomplete:"off"})),
+      error ? h("p", {class:"error"}, error) : null,
+      h("div", {style:"margin-top:1.1rem"}, h("button", {class:"btn wide"}, "Join the class"))))));
+}
+
+let subscribed = false;
+async function start(){
+  if (!subscribed){ api.subscribe(onChange); subscribed = true; }
+  await loadChapters();
+  await Promise.all([loadNotes(), loadMessages()]);
+  render();
+}
+(async function boot(){
+  try{
+    if (!DEMO) await loadScript("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2");
+    api = DEMO ? demoApi() : supabaseApi();
+    S.me = await api.restore();
+    S.me ? await start() : renderJoin();
+  }catch(e){
+    $("#app").replaceChildren(h("div", {class:"empty"},
+      h("p", {class:"error"}, "Couldn't connect: " + e.message),
+      h("button", {class:"btn", onclick:()=>location.reload()}, "Try again")));
+  }
+})();
+</script>
+</body>
+</html>
