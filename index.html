@@ -125,6 +125,26 @@ dialog label{display:block;font-weight:600;font-size:.9rem;margin:.7rem 0 .3rem}
 .dlg-actions{display:flex;justify-content:flex-end;gap:.5rem;margin-top:1.1rem}
 #toast{position:fixed;left:50%;bottom:6.5rem;transform:translateX(-50%);background:#2a2622;color:#fff;padding:.6rem 1rem;border-radius:10px;font-size:.9rem;opacity:0;pointer-events:none;transition:opacity .2s;z-index:50;max-width:90vw}
 #toast.show{opacity:1}
+/* schedule */
+.sched{list-style:none;margin:0;padding:0}
+.srow{display:flex;align-items:center;gap:.8rem;padding:.6rem 0;border-top:1px solid var(--line);flex-wrap:wrap}
+.srow:first-child{border-top:0}
+.sdate{flex:none;width:4.3rem;font-weight:700;color:var(--accent);font-size:.9rem}
+.sbody{flex:1;min-width:8rem}
+.sact{display:flex;gap:.1rem;flex-wrap:wrap;margin-left:auto}
+.srow.cur{background:var(--accent-soft);border-radius:10px;padding:.6rem;margin:.2rem -.6rem;border-top-color:transparent}
+.srow.cur + .srow{border-top-color:transparent}
+.srow.skip .sbody{color:var(--muted);font-style:italic}
+.srow.skip .sdate{color:var(--muted)}
+.srow.done{opacity:.7}
+.linkish.ref{padding:0;font-size:1.05rem;color:var(--ink);text-align:left}
+.plan label{display:block;font-weight:600;font-size:.9rem;margin:.6rem 0 0}
+.plan label > *{margin-top:.3rem}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}
+.preview{background:var(--accent-soft);color:var(--accent);border-radius:10px;padding:.55rem .75rem;font-size:.9rem;margin:.8rem 0}
+.skipform{margin-top:1rem;padding-top:.9rem;border-top:1px dashed var(--line)}
+h3{font-size:1rem;margin:0 0 .2rem}
+@media (max-width:520px){ .tab{font-size:.92rem} .sact{flex-basis:100%;margin:-.35rem 0 0;padding-left:4.6rem;gap:.4rem} }
 @media (max-width:520px){ h1{font-size:1.6rem} .msg,.msg.mine{margin-left:0;margin-right:0} }
 </style>
 </head>
@@ -139,8 +159,8 @@ dialog label{display:block;font-weight:600;font-size:.9rem;margin:.7rem 0 .3rem}
    ================================================================ */
 const CONFIG = {
   CLASS_NAME: "Sunday School Class",
-  SUPABASE_URL: "https://qgtyhwsiwdariuquaqqr.supabase.co",
-  SUPABASE_ANON_KEY: "sb_publishable_5L7-3eWu_rR-imylHHPOug_6A-pD9-D",
+  SUPABASE_URL: "https://YOUR-PROJECT-ID.supabase.co",
+  SUPABASE_ANON_KEY: "YOUR-ANON-PUBLIC-KEY",
 };
 /* ================================================================ */
 
@@ -152,6 +172,15 @@ const SECTIONS = [
   { key:"prayer",    icon:"🙏", label:"Prayer requests", hint:"Share what the class can be praying for.", ph:"Add a prayer request…" },
 ];
 const EMOJIS = ["👍","❤️","🙏","🙌"];
+const BOOKS = [["Genesis",50],["Exodus",40],["Leviticus",27],["Numbers",36],["Deuteronomy",34],["Joshua",24],["Judges",21],["Ruth",4],
+  ["1 Samuel",31],["2 Samuel",24],["1 Kings",22],["2 Kings",25],["1 Chronicles",29],["2 Chronicles",36],["Ezra",10],["Nehemiah",13],
+  ["Esther",10],["Job",42],["Psalms",150],["Proverbs",31],["Ecclesiastes",12],["Song of Solomon",8],["Isaiah",66],["Jeremiah",52],
+  ["Lamentations",5],["Ezekiel",48],["Daniel",12],["Hosea",14],["Joel",3],["Amos",9],["Obadiah",1],["Jonah",4],["Micah",7],["Nahum",3],
+  ["Habakkuk",3],["Zephaniah",3],["Haggai",2],["Zechariah",14],["Malachi",4],
+  ["Matthew",28],["Mark",16],["Luke",24],["John",21],["Acts",28],["Romans",16],["1 Corinthians",16],["2 Corinthians",13],["Galatians",6],
+  ["Ephesians",6],["Philippians",4],["Colossians",4],["1 Thessalonians",5],["2 Thessalonians",3],["1 Timothy",6],["2 Timothy",4],["Titus",3],
+  ["Philemon",1],["Hebrews",13],["James",5],["1 Peter",5],["2 Peter",3],["1 John",5],["2 John",1],["3 John",1],["Jude",1],["Revelation",22]];
+const BOOK_CH = Object.fromEntries(BOOKS);
 const isTouch = matchMedia("(pointer:coarse)").matches;
 
 /* ---------- tiny helpers ---------- */
@@ -174,6 +203,14 @@ const pad = n => String(n).padStart(2,"0");
 const ymd = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 function nextSunday(){ const d=new Date(); d.setDate(d.getDate() + ((7-d.getDay())%7)); return ymd(d); }
 function parseYmd(s){ const [y,m,d]=s.split("-").map(Number); return new Date(y,m-1,d); }
+function addDays(s, n){ const d=parseYmd(s); d.setDate(d.getDate()+n); return ymd(d); }
+function sundayOnOrAfter(s){ const d=parseYmd(s); d.setDate(d.getDate() + ((7-d.getDay())%7)); return ymd(d); }
+/* The next `count` Sundays starting on/after `start`, leaving out skipped Sundays. */
+function availableSundays(start, count, skipSet){
+  const out=[]; let d=sundayOnOrAfter(start);
+  while (out.length<count){ if (!skipSet.has(d)) out.push(d); d=addDays(d,7); }
+  return out;
+}
 const fmtWeek = s => s ? "Sunday, " + parseYmd(s).toLocaleDateString([], {month:"long", day:"numeric"}) : "";
 const shortDate = s => s ? parseYmd(s).toLocaleDateString([], {month:"short", day:"numeric"}) : "";
 function when(ts){
@@ -208,7 +245,9 @@ async function resizeImage(file, max=1600){
    DATA LAYER — Supabase (live) or browser-only demo
    ================================================================ */
 function supabaseApi(){
-  const sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
+  // Use only "https://xxxx.supabase.co": drop any extra path like /rest/v1/ that was pasted in.
+  const baseUrl = new URL(CONFIG.SUPABASE_URL.trim()).origin;
+  const sb = window.supabase.createClient(baseUrl, CONFIG.SUPABASE_ANON_KEY.trim());
   let me = null;
   const ok = ({data, error}) => { if (error) throw new Error(error.message); return data; };
   return {
@@ -226,6 +265,11 @@ function supabaseApi(){
     async leave(){ await sb.auth.signOut(); me=null; },
     chapters: async () => ok(await sb.from("chapters").select("*").order("week_of",{ascending:false, nullsFirst:false}).order("id",{ascending:false})),
     addChapter: async c => ok(await sb.from("chapters").insert(c).select().single()),
+    addChapters: async rows => ok(await sb.from("chapters").insert(rows)),
+    setSchedule: async list => ok(await sb.rpc("set_schedule", { p:list })),
+    skips: async () => ok(await sb.from("skipped_sundays").select("*").order("day")),
+    addSkip: async (day, note) => ok(await sb.from("skipped_sundays").insert({ day, note })),
+    removeSkip: async day => ok(await sb.from("skipped_sundays").delete().eq("day", day)),
     deleteChapter: async id => ok(await sb.from("chapters").delete().eq("id", id)),
     notes: async cid => ok(await sb.from("notes").select("*").eq("chapter_id", cid).order("created_at")),
     addNote: async n => ok(await sb.from("notes").insert(n)),
@@ -247,7 +291,7 @@ function supabaseApi(){
     },
     subscribe(cb){
       const ch = sb.channel("class-live");
-      for (const t of ["chapters","notes","messages","reactions"])
+      for (const t of ["chapters","notes","messages","reactions","skipped_sundays"])
         ch.on("postgres_changes", { event:"*", schema:"public", table:t }, p => cb(t, p));
       ch.subscribe();
     },
@@ -255,7 +299,7 @@ function supabaseApi(){
 }
 
 function demoApi(){
-  const KEY = "sunday-school-demo-v1";
+  const KEY = "sunday-school-demo-v2";
   let db; try{ db = JSON.parse(localStorage.getItem(KEY)); }catch{}
   if (!db) db = seed();
   const listeners = [];
@@ -265,14 +309,20 @@ function demoApi(){
   const now = () => new Date().toISOString();
   const copy = v => JSON.parse(JSON.stringify(v));
   function seed(){
-    const sun = nextSunday(), last = parseYmd(sun); last.setDate(last.getDate()-7);
+    const sun = nextSunday(), holiday = addDays(sun, 14);
+    const jd = availableSundays(sun, 5, new Set([holiday]));
     const ago = h => new Date(Date.now()-h*36e5).toISOString();
     const L={id:"u1",n:"Linda R."}, T={id:"u2",n:"Tom B."}, M={id:"u3",n:"Mark S."};
     const note=(id,c,s,u,body,h)=>({id,chapter_id:c,section:s,body,author_id:u.id,author_name:u.n,created_at:ago(h),done:false});
     return { seq:100, me:null,
+      skips:[{day:holiday, note:"Holiday, no class"}],
       chapters:[
-        {id:1, reference:"James 1", theme:"Joy in trials, wisdom from God", week_of:sun},
-        {id:2, reference:"Philippians 4", theme:"Contentment and peace", week_of:ymd(last)},
+        {id:2, reference:"Philippians 4", book:"Philippians", chapter_num:4, theme:"Contentment and peace", week_of:addDays(sun,-7)},
+        {id:1, reference:"James 1", book:"James", chapter_num:1, theme:"Joy in trials, wisdom from God", week_of:jd[0]},
+        {id:3, reference:"James 2", book:"James", chapter_num:2, theme:null, week_of:jd[1]},
+        {id:4, reference:"James 3", book:"James", chapter_num:3, theme:null, week_of:jd[2]},
+        {id:5, reference:"James 4", book:"James", chapter_num:4, theme:null, week_of:jd[3]},
+        {id:6, reference:"James 5", book:"James", chapter_num:5, theme:null, week_of:jd[4]},
       ],
       notes:[
         note(10,1,"stood_out",L,"Verse 5: if any of you lack wisdom, let him ask of God. I really needed that reminder this week.",50),
@@ -306,6 +356,11 @@ function demoApi(){
     async leave(){ db.me=null; save(); },
     chapters: async () => copy([...db.chapters].sort((a,b)=>(b.week_of||"").localeCompare(a.week_of||"") || b.id-a.id)),
     async addChapter(c){ const row={id:nid(), ...c}; db.chapters.push(row); emit("chapters"); return copy(row); },
+    async addChapters(rows){ rows.forEach(r=>db.chapters.push({id:nid(), ...r})); emit("chapters"); },
+    async setSchedule(list){ list.forEach(u=>{ const c=db.chapters.find(x=>x.id===u.id); if (c) c.week_of=u.week_of; }); emit("chapters"); },
+    skips: async () => copy([...db.skips].sort((a,b)=>a.day.localeCompare(b.day))),
+    async addSkip(day, note){ db.skips.push({day, note}); emit("skipped_sundays"); },
+    async removeSkip(day){ db.skips=db.skips.filter(s=>s.day!==day); emit("skipped_sundays"); },
     async deleteChapter(id){ db.chapters=db.chapters.filter(c=>c.id!==id); db.notes=db.notes.filter(n=>n.chapter_id!==id); emit("chapters"); },
     notes: async cid => copy(db.notes.filter(n=>n.chapter_id===cid)),
     async addNote(n){ db.notes.push({id:nid(), done:false, ...n, author_id:me().user_id, author_name:me().display_name, created_at:now()}); emit("notes"); },
@@ -330,11 +385,15 @@ function demoApi(){
    ================================================================ */
 let api;
 const S = {
-  me:null, tab:(["study","chat","sunday"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "study"),
+  me:null, tab:(["study","chat","sunday","schedule"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "study"),
+  skips:[], showPast:false, plan:{ book:"James", from:1, to:5, start:null },
   chapters:[], chapterId:null, notes:[], noteReacts:[], messages:[], msgReacts:[],
   drafts:{}, replyTo:null, pendingPhoto:null, sending:false, unread:0, stickBottom:true, present:false, joinName:"",
 };
 const currentChapter = () => S.chapters.find(c=>c.id===S.chapterId) || null;
+const skipSet = () => new Set(S.skips.map(x=>x.day));
+const orderKey = (a,b) => (a.week_of||"9999").localeCompare(b.week_of||"9999") || (a.chapter_num||0)-(b.chapter_num||0) || a.id-b.id;
+async function loadSkips(){ S.skips = await api.skips(); }
 
 async function loadChapters(){
   S.chapters = await api.chapters();
@@ -362,6 +421,7 @@ function onChange(table, payload){
 async function flush(){
   const t = new Set(pending); pending.clear();
   try{
+    if (t.has("skipped_sundays")) await loadSkips();
     if (t.has("chapters")) await loadChapters();
     if (t.has("chapters") || t.has("notes") || t.has("reactions")) await loadNotes();
     if (t.has("messages") || t.has("reactions")) await loadMessages();
@@ -377,9 +437,10 @@ function render(){
   const sel = focusKey ? [a.selectionStart, a.selectionEnd] : null;
   const y = scrollY, nearBottom = innerHeight + scrollY >= document.body.scrollHeight - 120;
 
-  const view = S.tab==="chat" ? chatView() : S.tab==="sunday" ? sundayView() : studyView();
+  const view = S.tab==="chat" ? chatView() : S.tab==="sunday" ? sundayView() : S.tab==="schedule" ? scheduleView() : studyView();
   $("#app").replaceChildren(...[header(), h("main", {class:"tab-"+S.tab}, view), S.tab==="chat" ? composer() : null].flat().filter(Boolean));
 
+  if ($("#planForm")) updatePlanPreview();
   if (focusKey){ const el = document.querySelector(`[data-draft="${CSS.escape(focusKey)}"]`); if (el){ el.focus({preventScroll:true}); try{ el.setSelectionRange(...sel); }catch{} } }
   if (S.tab==="chat" && (S.stickBottom || nearBottom)){ scrollTo(0, document.body.scrollHeight); S.stickBottom=false; }
   else scrollTo(0, y);
@@ -392,7 +453,7 @@ function header(){
       h("div", {class:"bar"},
         h("div", {class:"brand"}, h("span",{},"📖"), CONFIG.CLASS_NAME),
         h("button", {class:"who", onclick:signOut, title:"Switch name or sign out"}, S.me.display_name + (S.me.is_leader ? " · Leader" : ""))),
-      h("nav", {class:"tabs"}, tab("study","Study"), tab("chat","Chat", S.unread), tab("sunday","Sunday"))),
+      h("nav", {class:"tabs"}, tab("study","Study"), tab("chat","Chat", S.unread), tab("sunday","Sunday"), tab("schedule","Schedule"))),
     DEMO ? h("div", {class:"demo"}, "Demo mode: posts are saved in this browser only. Add your Supabase keys to go live.") : null];
 }
 function setTab(t){
@@ -404,7 +465,7 @@ function setTab(t){
 function chapterPicker(){
   return h("div", {class:"picker"},
     h("select", {"aria-label":"Choose a chapter", onchange:async e=>{ S.chapterId=Number(e.target.value); await loadNotes(); render(); }},
-      S.chapters.map(c => h("option", {value:c.id, selected:c.id===S.chapterId}, c.reference + (c.week_of ? "  ·  " + shortDate(c.week_of) : "")))),
+      [...S.chapters].sort(orderKey).map(c => h("option", {value:c.id, selected:c.id===S.chapterId}, c.reference + (c.week_of ? "  ·  " + shortDate(c.week_of) : "  ·  not scheduled")))),
     S.me.is_leader ? h("button", {class:"btn ghost small", onclick:openChapterDialog}, "+ New chapter") : null);
 }
 function noChapters(){
@@ -524,6 +585,159 @@ function togglePresent(){
 document.addEventListener("keydown", e=>{ if (e.key==="Escape" && S.present) togglePresent(); });
 document.addEventListener("fullscreenchange", ()=>{ if (!document.fullscreenElement && S.present) togglePresent(); });
 
+/* ---- Schedule tab ---- */
+function thisWeeksChapter(){
+  const today = ymd(new Date());
+  return S.chapters.filter(c=>c.week_of && c.week_of>=today).sort(orderKey)[0] || null;
+}
+function scheduleView(){
+  const L = S.me.is_leader, today = ymd(new Date()), cur = thisWeeksChapter();
+  const items = [
+    ...S.chapters.filter(c=>c.week_of).map(c=>({day:c.week_of, ch:c})),
+    ...S.skips.map(x=>({day:x.day, skip:x})),
+  ].sort((a,b)=>a.day.localeCompare(b.day) || (a.ch?.chapter_num||0)-(b.ch?.chapter_num||0));
+  const future = items.filter(i=>i.day>=today), past = items.filter(i=>i.day<today);
+  const unscheduled = S.chapters.filter(c=>!c.week_of).sort((a,b)=>(a.book||a.reference).localeCompare(b.book||b.reference) || (a.chapter_num||0)-(b.chapter_num||0));
+  return [
+    h("div", {class:"hero"},
+      h("div", {class:"eyebrow"}, "Class schedule"), h("h1", {}, "Schedule"),
+      cur ? h("p", {class:"theme"}, `This week: ${cur.reference}, ${fmtWeek(cur.week_of)}`) : null),
+    h("section", {class:"card"}, h("h2", {}, "📅 Coming up"),
+      future.length ? h("ul", {class:"sched"}, future.map(i=>schedRow(i, cur)))
+                    : h("p", {class:"hint"}, L ? "Nothing scheduled yet. Use “Plan a book” below." : "Nothing scheduled yet."),
+      L ? skipForm() : null),
+    L ? planCard() : null,
+    unscheduled.length ? h("section", {class:"card"}, h("h2", {}, "⏸ Not scheduled"),
+      h("p", {class:"hint"}, "Chapters that were passed over or added without a date."),
+      h("ul", {class:"sched"}, unscheduled.map(c=>schedRow({day:null, ch:c}, cur)))) : null,
+    past.length ? h("section", {class:"card"},
+      h("button", {class:"linkish", onclick:()=>{ S.showPast=!S.showPast; render(); }}, `${S.showPast?"Hide":"Show"} past Sundays (${past.length})`),
+      S.showPast ? h("ul", {class:"sched past"}, [...past].reverse().map(i=>schedRow(i, cur))) : null) : null,
+  ];
+}
+function schedRow(i, cur){
+  const L = S.me.is_leader;
+  if (i.skip) return h("li", {class:"srow skip"},
+    h("div", {class:"sdate"}, shortDate(i.day)),
+    h("div", {class:"sbody"}, "No class", i.skip.note ? " · " + i.skip.note : ""),
+    L && i.day>=ymd(new Date()) ? h("div", {class:"sact"}, h("button", {class:"linkish small", onclick:()=>unskipSunday(i.day)}, "Undo skip")) : null);
+  const c = i.ch, isCur = cur && c.id===cur.id, isPast = i.day && i.day<ymd(new Date());
+  return h("li", {class:"srow"+(isCur?" cur":"")+(isPast?" done":"")},
+    h("div", {class:"sdate"}, i.day ? shortDate(i.day) : "—"),
+    h("div", {class:"sbody"},
+      h("button", {class:"linkish ref", title:"Open this chapter's notes", onclick:()=>openChapter(c.id)}, c.reference),
+      isCur ? h("span", {class:"pill"}, "This week") : null,
+      c.theme ? h("div", {class:"meta"}, c.theme) : null),
+    L && !isPast ? h("div", {class:"sact"},
+      !isCur ? h("button", {class:"linkish small", onclick:()=>makeCurrent(c)}, "Make this week's") : null,
+      i.day ? h("button", {class:"linkish small", onclick:()=>skipSunday(i.day)}, "Skip Sunday") : null) : null);
+}
+function openChapter(id){ S.chapterId=id; loadNotes().then(()=>setTab("study")).catch(e=>toast(e.message)); }
+
+function defaultPlanStart(){
+  const last = S.chapters.map(c=>c.week_of).filter(Boolean).sort().at(-1), next = nextSunday();
+  return last && last>=next ? addDays(last, 7) : next;
+}
+function planCard(){
+  const p = S.plan, max = BOOK_CH[p.book];
+  const opt = ([n]) => h("option", {value:n, selected:n===p.book}, n);
+  return h("section", {class:"card"},
+    h("h2", {}, "📚 Plan a book"),
+    h("p", {class:"hint"}, "Pick a book and the site schedules one chapter each Sunday, skipping any Sundays marked “No class.”"),
+    h("form", {id:"planForm", class:"plan", oninput:updatePlanPreview, onchange:updatePlanPreview, onsubmit:e=>{ e.preventDefault(); generatePlan(); }},
+      h("label", {}, "Book",
+        h("select", {name:"book"}, h("optgroup", {label:"Old Testament"}, BOOKS.slice(0,39).map(opt)), h("optgroup", {label:"New Testament"}, BOOKS.slice(39).map(opt)))),
+      h("div", {class:"two"},
+        h("label", {}, "From chapter", h("input", {type:"number", name:"from", min:1, max, value:p.from||1, inputmode:"numeric"})),
+        h("label", {}, "To chapter", h("input", {type:"number", name:"to", min:1, max, value:p.to||max, inputmode:"numeric"}))),
+      h("label", {}, "First Sunday", h("input", {type:"date", name:"start", value:p.start||defaultPlanStart()})),
+      h("p", {class:"preview", id:"planPreview"}),
+      h("button", {class:"btn"}, "Create schedule")));
+}
+function readPlan(){
+  const f = $("#planForm"), g = n => f.elements[n];
+  const book = g("book").value, max = BOOK_CH[book];
+  if (book!==S.plan.book){ S.plan.book=book; g("from").value=1; g("to").value=max; }
+  g("from").max = max; g("to").max = max;
+  S.plan.from = g("from").value; S.plan.to = g("to").value; S.plan.start = g("start").value;
+  const from = Math.min(Math.max(parseInt(g("from").value)||1, 1), max);
+  const to = Math.min(Math.max(parseInt(g("to").value)||max, from), max);
+  const start = g("start").value || defaultPlanStart();
+  return { book, from, to, start, days: availableSundays(start, to-from+1, skipSet()) };
+}
+function updatePlanPreview(){
+  const { book, from, to, start, days } = readPlan(), n = to-from+1;
+  const skipped = S.skips.filter(x=>x.day>=days[0] && x.day<=days.at(-1)).map(x=>shortDate(x.day));
+  const taken = new Set(S.chapters.map(c=>c.week_of).filter(Boolean)), clash = days.filter(d=>taken.has(d)).length;
+  $("#planPreview").textContent =
+    `${n} Sunday${n>1?"s":""}: ${book} ${from}${to>from ? "–"+to : ""}, ${shortDate(days[0])} → ${shortDate(days.at(-1))}` +
+    (skipped.length ? ` (skipping ${skipped.join(", ")})` : "") +
+    (parseYmd(start).getDay()!==0 ? ". Starts on the first Sunday after the date picked." : ".") +
+    (clash ? ` ⚠ ${clash} of these Sundays already have a chapter.` : "");
+}
+function generatePlan(){
+  const { book, from, to, days } = readPlan();
+  const dup = S.chapters.filter(c=>c.book===book && c.chapter_num>=from && c.chapter_num<=to).length;
+  let msg = `Schedule ${book} ${from}${to>from?"–"+to:""}, one chapter per Sunday from ${fmtWeek(days[0])} to ${fmtWeek(days.at(-1))}?`;
+  if (dup) msg += `\n\nNote: ${dup} of these chapters are already on the schedule, so they'd appear twice.`;
+  if (!confirm(msg)) return;
+  const rows = days.map((d,i)=>({ reference:`${book} ${from+i}`, book, chapter_num:from+i, week_of:d, theme:null }));
+  run(async()=>{ await api.addChapters(rows); S.plan.start=null; toast(`${rows.length} Sunday${rows.length>1?"s":""} scheduled`); }, reloadSchedule);
+}
+function skipForm(){
+  return h("form", {class:"skipform", onsubmit:e=>{ e.preventDefault(); const f=new FormData(e.target); skipSunday(f.get("day"), f.get("note")||""); }},
+    h("h3", {}, "Skip a Sunday"),
+    h("p", {class:"hint"}, "Chapters from that Sunday on move back one week. You can also skip a Sunday before you plan a book."),
+    h("div", {class:"two"},
+      h("input", {type:"date", name:"day", required:true, "aria-label":"Sunday to skip"}),
+      h("input", {type:"text", name:"note", maxlength:100, placeholder:"Reason (optional)", "aria-label":"Reason"})),
+    h("div", {style:"margin-top:.6rem"}, h("button", {class:"btn ghost small"}, "Skip and move chapters back")));
+}
+async function reloadSchedule(){ await loadSkips(); await loadChapters(); await loadNotes(); }
+/* Assign `list` (already in order) to consecutive open Sundays starting at `start`. */
+const reflow = (list, start, set) => { const d = availableSundays(start, list.length, set); return list.map((c,i)=>({id:c.id, week_of:d[i]})); };
+
+function skipSunday(day, note){
+  const D = sundayOnOrAfter(day);
+  if (S.skips.some(x=>x.day===D)) return toast(`${shortDate(D)} is already marked “No class.”`);
+  if (note===undefined){
+    note = prompt(`Skip ${fmtWeek(D)}? That chapter and the ones after it will each move back one week.\n\nReason (optional):`, "");
+    if (note===null) return;
+  }
+  const set = skipSet(); set.add(D);
+  const moved = S.chapters.filter(c=>c.week_of && c.week_of>=D).sort(orderKey);
+  run(async()=>{
+    await api.addSkip(D, note.trim() || null);
+    if (moved.length) await api.setSchedule(reflow(moved, D, set));
+    toast(`${shortDate(D)} skipped${moved.length ? `; ${moved.length} chapter${moved.length>1?"s":""} moved back` : ""}`);
+  }, reloadSchedule);
+}
+function unskipSunday(D){
+  const set = skipSet(); set.delete(D);
+  const moved = S.chapters.filter(c=>c.week_of && c.week_of>=D).sort(orderKey);
+  if (!confirm(`Remove “No class” on ${fmtWeek(D)}?` + (moved.length ? ` The chapters after it will each move up one week.` : ""))) return;
+  run(async()=>{
+    await api.removeSkip(D);
+    if (moved.length) await api.setSchedule(reflow(moved, D, set));
+    toast("Skip removed");
+  }, reloadSchedule);
+}
+/* Make chapter `c` this week's chapter. Chapters it jumps over become "not scheduled";
+   everything after it follows weekly. Picking an earlier chapter repeats it and pushes the rest back. */
+function makeCurrent(c){
+  const set = skipSet(), S0 = availableSundays(nextSunday(), 1, set)[0];
+  const upcoming = S.chapters.filter(x=>x.week_of && x.week_of>=S0).sort(orderKey);
+  let passed = [], after = upcoming.filter(x=>x.id!==c.id);
+  const i = upcoming.findIndex(x=>x.id===c.id);
+  if (i>=0){ passed = upcoming.slice(0,i); after = upcoming.slice(i+1); }
+  let msg = `Make ${c.reference} the chapter for ${fmtWeek(S0)}?`;
+  if (passed.length) msg += `\n\n${passed.map(x=>x.reference).join(", ")} will be moved to “Not scheduled.” Their notes are kept.`;
+  if (after.length) msg += `\n\nThe ${after.length} chapter${after.length>1?"s":""} after it will follow, one per Sunday.`;
+  if (!confirm(msg)) return;
+  const updates = [{id:c.id, week_of:S0}, ...passed.map(x=>({id:x.id, week_of:null})), ...reflow(after, addDays(S0,7), set)];
+  run(async()=>{ await api.setSchedule(updates); S.chapterId=c.id; toast(`${c.reference} is this week's chapter`); }, reloadSchedule);
+}
+
 /* ================================================================
    ACTIONS
    ================================================================ */
@@ -619,7 +833,7 @@ function renderJoin(error){
 let subscribed = false;
 async function start(){
   if (!subscribed){ api.subscribe(onChange); subscribed = true; }
-  await loadChapters();
+  await Promise.all([loadChapters(), loadSkips()]);
   await Promise.all([loadNotes(), loadMessages()]);
   render();
 }
