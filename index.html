@@ -247,9 +247,9 @@ const CONFIG = {
 /* ================================================================ */
 
 /* Build info: shown at the bottom of every page and in Settings */
-const APP_VERSION = "1.8";
+const APP_VERSION = "2.0";
 const APP_BUILD_DATE = "2026-12-09";
-const DB_VERSION_NEEDED = 7;      // the last upgrade-N.sql this page expects
+const DB_VERSION_NEEDED = 8;      // the last upgrade-N.sql this page expects
 
 const DEMO = /YOUR-PROJECT-ID/.test(CONFIG.SUPABASE_URL);
 const SECTIONS = [
@@ -499,6 +499,7 @@ function demoApi(){
   if (!db) db = seed();
   db.options ||= { hidden_sections:[], chat_enabled:true, notify_sections:["question","prayer","stood_out","crossref"], notify_chat:false, notify_weekly:true };
   db.options.bible_version ??= "NIV";
+  db.options.members_present_print ??= false;
   const listeners = [];
   const save = () => { try{ localStorage.setItem(KEY, JSON.stringify(db)); }catch{} };
   const emit = (t, p) => { save(); listeners.forEach(cb => cb(t, p)); };
@@ -627,6 +628,7 @@ async function loadOptions(){ const o = await api.options(); if (o){ S.options=o
 const visibleSections = () => SECTIONS.filter(x=>!(S.options.hidden_sections||[]).includes(x.key));
 const chatOn = () => S.options.chat_enabled !== false;
 const canPost = () => !S.me?.muted;
+const canPresent = () => S.me?.is_leader || S.options.members_present_print === true;
 
 async function loadChapters(){
   S.chapters = await api.chapters();
@@ -868,9 +870,9 @@ function sundayView(){
     chapterPicker(),
     h("div", {class:"sunday-head"},
       h("div", {}, h("div",{class:"eyebrow"}, c.week_of ? fmtWeek(c.week_of) : "Sunday"), h("h1",{}, c.reference), c.theme ? h("p",{class:"theme"}, c.theme) : null),
-      h("div", {class:"sunday-btns"},
+      canPresent() ? h("div", {class:"sunday-btns"},
         h("button", {class:"btn ghost", onclick:togglePresent}, S.present ? "Exit presentation" : "📺 Present on a TV"),
-        S.present ? null : h("button", {class:"btn ghost", onclick:openReport}, "🖨 Print report"))),
+        S.present ? null : h("button", {class:"btn ghost", onclick:openReport}, "🖨 Print report")) : null),
     !shown("question") ? null : block("❓ Questions to discuss", qs, (n,i) => h("li", {class:"q"+(n.done?" done":"")},
       S.me.is_leader
         ? h("input", {type:"checkbox", checked:!!n.done, "aria-label":"Mark discussed", onchange:e=>markDone(n, e.target.checked)})
@@ -884,6 +886,7 @@ function sundayView(){
   ];
 }
 function togglePresent(){
+  if (!canPresent() && !S.present) return;
   S.present = !S.present; document.body.classList.toggle("present", S.present);
   try{ if (S.present) document.documentElement.requestFullscreen?.(); else if (document.fullscreenElement) document.exitFullscreen(); }catch{}
   render();
@@ -1190,6 +1193,7 @@ const assistBoxes = key => [h("div", {class:"suggest", "data-for":key}), h("div"
 
 /* ---- printable report ---- */
 function openReport(){
+  if (!canPresent()) return;
   const c = currentChapter(); if (!c) return;
   const opts = [["question","❓ Questions"],["stood_out","📖 What stood out"],["crossref","🔎 Cross-references"],["prayer","🙏 Prayer requests (with updates)"]]
     .filter(([k])=>shown(k));
@@ -1351,6 +1355,7 @@ async function openSettings(){
           notify_chat: f.gm_chat.checked,
           ...(f.gm_weekly ? { notify_weekly: f.gm_weekly.checked } : {}),
           ...(f.bible ? { bible_version: f.bible.value } : {}),
+          ...(f.show_tools ? { members_present_print: f.show_tools.checked } : {}),
         };
         try{ await api.updateOptions(patch); close(); await loadOptions(); render(); toast("Settings saved"); }
         catch(err){ toast(err.message); }
@@ -1374,6 +1379,10 @@ async function openSettings(){
             h("td", {}, r.label),
             h("td", {}, h("input", {type:"checkbox", name:"show_"+r.key, checked:isShown(r.key), "aria-label":"Show "+r.label})),
             h("td", {}, h("input", {type:"checkbox", name:"gm_"+r.key, checked:isSent(r.key), "aria-label":"Post "+r.label+" to GroupMe"})))),
+            "members_present_print" in o ? h("tr", {},
+              h("td", {}, "📺 Present & 🖨 Print for members", h("div", {class:"meta"}, "Leaders always have them")),
+              h("td", {}, h("input", {type:"checkbox", name:"show_tools", checked:o.members_present_print===true, "aria-label":"Show Present and Print to members"})),
+              h("td", {class:"meta"}, "—")) : null,
             "notify_weekly" in o ? h("tr", {},
               h("td", {}, "📅 Sunday 1 PM chapter post", h("div", {class:"meta"}, "Posts next week's chapter, plus an update if it changes")),
               h("td", {class:"meta"}, "—"),
