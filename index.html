@@ -165,6 +165,8 @@ body.present .verse{font-size:1rem}
 .name-btn{background:none;border:0;padding:0;font:inherit;font-weight:600;color:inherit;text-decoration:underline dotted #b8ab9a;text-underline-offset:3px;cursor:pointer}
 .history{list-style:none;margin:.5rem 0;padding:0 0 0 .8rem;border-left:3px solid var(--accent-soft)}
 .history li{padding:.4rem 0}
+.link-code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:2rem;font-weight:700;letter-spacing:.15em;text-align:center;background:var(--accent-soft);color:var(--accent);border-radius:12px;padding:.6rem;margin:.4rem 0}
+.code-input{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:1.4rem;letter-spacing:.12em;text-transform:uppercase;text-align:center}
 .pill.gold{background:#fbefd2;color:#7a5600}
 .readrow{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.8rem 0 .4rem}
 .readrow a.btn{text-decoration:none}
@@ -254,12 +256,26 @@ const CONFIG = {
 /* ================================================================ */
 
 /* Build info: shown at the bottom of every page and in Settings */
-const APP_VERSION = "2.4";
+const APP_VERSION = "2.5";
 const APP_BUILD_DATE = "2026-12-09";
-const DB_VERSION_NEEDED = 12;      // the last upgrade-N.sql this page expects
+const DB_VERSION_NEEDED = 13;      // the last upgrade-N.sql this page expects
 
 const DEMO = /YOUR-PROJECT-ID/.test(CONFIG.SUPABASE_URL);
 
+/* Device-link QR codes look like  .../#link=CODE */
+const LINK_CODE = (() => {
+  const m = /^#link=([A-Za-z0-9]+)$/.exec(location.hash);
+  if (!m) return null;
+  history.replaceState(null, "", location.pathname + location.search);
+  return m[1].toUpperCase();
+})();
+function deviceLabel(){
+  const ua = navigator.userAgent;
+  const dev = /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? "iPad" : /iPhone/.test(ua) ? "iPhone" : /Android/.test(ua) ? "Android"
+    : /Windows/.test(ua) ? "Windows computer" : /Macintosh/.test(ua) ? "Mac" : /CrOS/.test(ua) ? "Chromebook" : "Device";
+  const br = /Edg\//.test(ua) ? "Edge" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /FxiOS|Firefox\//.test(ua) ? "Firefox" : /Safari\//.test(ua) ? "Safari" : "browser";
+  return `${dev} · ${br}`;
+}
 /* Invite links look like  .../#join=PASSCODE  (the part after # is never sent to any server) */
 const INVITE = (() => {
   const m = /^#join=(.+)$/.exec(location.hash);
@@ -449,9 +465,24 @@ function supabaseApi(){
     async restore(){
       const { data:{ session } } = await sb.auth.getSession();
       if (!session) return null;
-      const rows = ok(await sb.from("members").select("*").eq("user_id", session.user.id));
+      const who = await sb.rpc("whoami");
+      if (!who.error) return (me = (who.data||[])[0] || null);
+      const rows = ok(await sb.from("members").select("*").eq("user_id", session.user.id));   // before upgrade 13
       return (me = rows[0] || null);
     },
+    async linkDevice(code){
+      let { data:{ session } } = await sb.auth.getSession();
+      if (session){
+        const who = await sb.rpc("whoami");
+        if ((who.data||[]).length){ await sb.auth.signOut(); session = null; }   // this browser was someone else: start fresh
+      }
+      if (!session) ok(await sb.auth.signInAnonymously());
+      return (me = ok(await sb.rpc("use_link_code", { p_code:code, p_label:deviceLabel() })));
+    },
+    createLinkCode: async () => ok(await sb.rpc("create_link_code")),
+    myDevices: async () => ok(await sb.rpc("my_devices")),
+    removeDevice: async id => ok(await sb.rpc("remove_my_device", { p_device:id })),
+    async savePrefs(p){ await sb.rpc("set_my_prefs", { p_bible:p.bible ?? null, p_preview:p.preview ?? null }); },
     async join(name, code, leader){
       const { data:{ session } } = await sb.auth.getSession();
       if (!session) ok(await sb.auth.signInAnonymously());
@@ -612,6 +643,11 @@ function demoApi(){
       emit("class_options");
     },
     nameHistory: async () => copy(db.nameHistory||[]),
+    async linkDevice(){ throw new Error("Linking devices works on the live site (demo mode keeps everything in one browser)."); },
+    createLinkCode: async () => "DEMO1234",
+    myDevices: async () => [{device_uid:"me", label:"First device you joined on", added:new Date().toISOString(), is_first:true, is_this:true}],
+    async removeDevice(){},
+    async savePrefs(p){ if (p.bible) db.me.pref_bible=p.bible; if (p.preview) db.me.pref_preview=p.preview; save(); },
     async invitePasscode(){ if (!me().is_leader) throw new Error("Only leaders can create invite links"); return "demo"; },
     async leaderNotes(cid){ if (!me().is_leader) return []; return copy((db.leaderNotes||=[]).filter(n=>n.chapter_id===cid)); },
     async addLeaderNote(chapter_id, body){ (db.leaderNotes||=[]).push({id:nid(), chapter_id, body, author_id:me().user_id, author_name:me().display_name, created_at:now()}); emit("leader_notes"); },
@@ -1334,6 +1370,51 @@ function printReport(c, pick){
 }
 window.addEventListener("afterprint", ()=>document.body.classList.remove("printing"));
 
+/* ---- my devices / link another device ---- */
+async function openDevices(){
+  const dlg = h("dialog", {class:"qr-dlg"}); document.body.append(dlg); dlg.showModal();
+  const close = () => { dlg.close(); dlg.remove(); };
+  async function draw(){
+    dlg.replaceChildren(h("h2", {}, "📲 My devices"), h("p", {class:"hint"}, "Loading…"));
+    let devices;
+    try{ devices = await api.myDevices(); }
+    catch(e){ dlg.replaceChildren(h("h2", {}, "📲 My devices"),
+      h("p", {class:"error"}, /my_devices/.test(e.message) ? "To use one account on several devices, run upgrade-13-multi-device.sql in Supabase first." : e.message),
+      h("div", {class:"dlg-actions"}, h("button", {class:"btn ghost", onclick:close}, "Close"))); return; }
+    dlg.replaceChildren(
+      h("h2", {}, "📲 My devices"),
+      h("p", {class:"hint"}, "Use the site as yourself on your phone, iPad and computer. Your name, posts, leader access and settings go with you."),
+      h("ul", {class:"members"}, devices.map(d => h("li", {class:"member"},
+        h("div", {class:"mname"}, d.is_this ? "This device" : (d.label || "Device"), d.is_this ? h("span", {class:"pill"}, "You're here") : null),
+        h("div", {class:"meta"}, `${d.is_first ? "First device you joined on" : (d.label || "Linked device")} · added ${shortDate(ymd(new Date(d.added)))}`),
+        d.is_this ? null : h("div", {class:"mact"}, h("button", {class:"linkish small danger", onclick:async()=>{
+          if (!confirm("Sign out that device? It will need a new link code (or the class passcode) to get back in.")) return;
+          try{ await api.removeDevice(d.device_uid); await draw(); toast("Device signed out"); }catch(e){ toast(e.message); } }}, "Sign out this device"))))),
+      h("div", {class:"dlg-actions"},
+        h("button", {class:"btn ghost", onclick:close}, "Close"),
+        h("button", {class:"btn", onclick:showCode}, "➕ Link another device")));
+  }
+  async function showCode(){
+    let code;
+    try{ code = await api.createLinkCode(); }catch(e){ return toast(e.message); }
+    try{ if (!window.qrcode) await loadScript("qrcode.js"); }catch{}
+    const link = `${siteUrl()}#link=${code}`;
+    let qrEl = null;
+    if (window.qrcode){ const q = qrcode(0, "M"); q.addData(link); q.make(); const d = document.createElement("div"); d.innerHTML = q.createSvgTag({cellSize:8, margin:2, scalable:true}); qrEl = d.firstElementChild; }
+    dlg.replaceChildren(
+      h("h2", {}, "➕ Link another device"),
+      h("p", {}, h("strong", {}, "Phone or iPad: "), "point the camera at this code."),
+      qrEl ? h("div", {class:"qr-box"}, qrEl) : null,
+      h("p", {}, h("strong", {}, "Computer (or no camera): "), "open the class site, tap ", h("em", {}, "“I already joined on another device”"), " and enter:"),
+      h("div", {class:"link-code"}, code.slice(0,4) + " " + code.slice(4)),
+      h("p", {class:"hint"}, "Works once, for one device, for the next 15 minutes. Don't share it: whoever uses it signs in as you."),
+      h("div", {class:"dlg-actions"},
+        h("button", {class:"btn ghost", onclick:()=>draw()}, "Back"),
+        h("button", {class:"btn", onclick:()=>draw()}, "Done")));
+  }
+  draw();
+}
+
 /* ---- invite QR code ---- */
 function siteUrl(){ return location.origin + location.pathname.replace(/index\.html$/, ""); }
 async function openQr(withCode){
@@ -1462,12 +1543,14 @@ async function openSettings(){
       h("h2", {}, "⚙ Settings"),
       h("p", {class:"meta"}, `Signed in as ${S.me.display_name}${L ? " (leader)" : ""}`),
       h("label", {class:"field"}, "My Bible translation (for “Read” buttons)",
-        h("select", {onchange:e=>{ try{ e.target.value ? localStorage.setItem("my-bible", e.target.value) : localStorage.removeItem("my-bible"); }catch{} render(); }},
+        h("select", {onchange:e=>{ try{ e.target.value ? localStorage.setItem("my-bible", e.target.value) : localStorage.removeItem("my-bible"); }catch{}
+            if (e.target.value) api.savePrefs({bible:e.target.value}).catch(()=>{}); render(); }},
           h("option", {value:""}, `Class default (${BIBLES[S.options.bible_version]?.[2] || "NIV"})`),
           Object.entries(BIBLES).map(([k,[label]]) => h("option", {value:k, selected:(()=>{ try{ return localStorage.getItem("my-bible")===k; }catch{ return false; } })()}, label)))),
       h("label", {class:"field"}, "Verse previews (free translations)",
-        h("select", {onchange:e=>{ try{ localStorage.setItem("preview-bible", e.target.value); }catch{} render(); }},
+        h("select", {onchange:e=>{ try{ localStorage.setItem("preview-bible", e.target.value); }catch{} api.savePrefs({preview:e.target.value}).catch(()=>{}); render(); }},
           Object.entries(PREVIEW_BIBLES).map(([k,label]) => h("option", {value:k, selected:previewTr()===k}, label)))),
+      h("button", {type:"button", class:"btn ghost wide", onclick:()=>{ close(); openDevices(); }}, "📲 My devices · use on another device"),
       h("button", {type:"button", class:"btn ghost wide", onclick:()=>{ close(); openQr(); }}, "📱 Invite QR code"),
       !L ? h("p", {class:"version left"}, `Site version ${APP_VERSION} (${APP_BUILD_DATE})`) : null,
       L && S.optionsMissing ? h("p", {class:"error"}, "To use class settings, run upgrade-3-settings.sql in Supabase first.") : null,
@@ -1619,7 +1702,28 @@ async function signOut(){
    JOIN SCREEN + STARTUP
    ================================================================ */
 let inviteActive = !!INVITE;
+let linkMode = !!LINK_CODE;
+function renderLink(error){
+  $("#app").replaceChildren(h("div", {class:"join"}, h("div", {class:"card"},
+    h("div", {class:"logo-big"}, "📲"),
+    h("h1", {}, "Link this device"),
+    h("p", {class:"hint center"}, "On a device where you're already signed in, open Settings → 📲 My devices → Link another device, then scan the QR code or type the code here."),
+    h("form", {onsubmit:async e=>{
+        e.preventDefault();
+        const code = new FormData(e.target).get("code").replace(/[^A-Za-z0-9]/g, "");
+        const btn = e.target.querySelector("button.btn"); btn.disabled=true; btn.textContent="Linking…";
+        try{ S.me = await api.linkDevice(code); toast(`Welcome back, ${S.me.display_name}!`); await start(); }
+        catch(err){ renderLink(/use_link_code/.test(err.message) ? "This class site needs upgrade 13 before devices can be linked. Ask a leader." : err.message); }
+      }},
+      h("label", {for:"lcode"}, "Link code"),
+      h("input", {id:"lcode", name:"code", type:"text", required:true, autocomplete:"off", autocapitalize:"characters", placeholder:"e.g. 4F2A 9C1B", value:LINK_CODE||"", class:"code-input"}),
+      error ? h("p", {class:"error"}, error) : null,
+      h("div", {style:"margin-top:1.1rem"}, h("button", {class:"btn wide"}, "Link this device")),
+      h("p", {class:"center", style:"margin-top:.8rem"}, h("button", {type:"button", class:"linkish small", onclick:()=>{ linkMode=false; renderJoin(); }}, "I'm new: join the class instead"))),
+    versionLine())));
+}
 function renderJoin(error){
+  if (linkMode) return renderLink(error);
   const field = (label, name, type, extra={}) => [h("label", {for:"j"+name}, label), h("input", {id:"j"+name, name, type, ...extra})];
   if (error && inviteActive && /passcode/i.test(error)){ inviteActive = false; error = "This invite link is out of date (the passcode changed). Enter the class passcode, or ask a leader for a new invite."; }
   $("#app").replaceChildren(h("div", {class:"join"}, h("div", {class:"card"},
@@ -1644,12 +1748,20 @@ function renderJoin(error){
         : field("Class passcode", "code", "password", {required:true, autocomplete:"off"}),
       h("details", {}, h("summary", {}, "I'm a class leader"), field("Leader code", "leader", "password", {autocomplete:"off"})),
       error ? h("p", {class:"error"}, error) : null,
-      h("div", {style:"margin-top:1.1rem"}, h("button", {class:"btn wide"}, "Join the class"))),
+      h("div", {style:"margin-top:1.1rem"}, h("button", {class:"btn wide"}, "Join the class")),
+      h("p", {class:"center", style:"margin-top:.8rem"}, h("button", {type:"button", class:"linkish small", onclick:()=>{ linkMode=true; renderLink(); }}, "📲 I already joined on another device"))),
     versionLine())));
 }
 
+function applyPrefs(){
+  try{
+    if (S.me?.pref_bible) localStorage.setItem("my-bible", S.me.pref_bible);
+    if (S.me?.pref_preview) localStorage.setItem("preview-bible", S.me.pref_preview);
+  }catch{}
+}
 let subscribed = false;
 async function start(){
+  applyPrefs();
   if (!subscribed){ api.subscribe(onChange); subscribed = true; }
   await Promise.all([loadChapters(), loadSkips(), loadOptions(), loadMembers()]);
   await Promise.all([loadNotes(), loadMessages()]);
@@ -1660,6 +1772,7 @@ async function start(){
     if (!DEMO) await loadScript("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2");
     api = DEMO ? demoApi() : supabaseApi();
     S.me = await api.restore();
+    if (S.me && LINK_CODE) toast("You're already signed in on this device.");
     S.me ? await start() : renderJoin();
   }catch(e){
     $("#app").replaceChildren(h("div", {class:"empty"},
