@@ -162,6 +162,9 @@ body.present .verse{font-size:1rem}
 .leader-card h2{color:#4b3d73}
 .invite-note{background:#e2f1e7;color:#1d6b3b;border-radius:10px;padding:.6rem .8rem;font-weight:600;text-align:center}
 .qr-dlg .dlg-actions{flex-wrap:wrap}
+.name-btn{background:none;border:0;padding:0;font:inherit;font-weight:600;color:inherit;text-decoration:underline dotted #b8ab9a;text-underline-offset:3px;cursor:pointer}
+.history{list-style:none;margin:.5rem 0;padding:0 0 0 .8rem;border-left:3px solid var(--accent-soft)}
+.history li{padding:.4rem 0}
 .pill.gold{background:#fbefd2;color:#7a5600}
 .readrow{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.8rem 0 .4rem}
 .readrow a.btn{text-decoration:none}
@@ -251,9 +254,9 @@ const CONFIG = {
 /* ================================================================ */
 
 /* Build info: shown at the bottom of every page and in Settings */
-const APP_VERSION = "2.3";
+const APP_VERSION = "2.4";
 const APP_BUILD_DATE = "2026-12-09";
-const DB_VERSION_NEEDED = 11;      // the last upgrade-N.sql this page expects
+const DB_VERSION_NEEDED = 12;      // the last upgrade-N.sql this page expects
 
 const DEMO = /YOUR-PROJECT-ID/.test(CONFIG.SUPABASE_URL);
 
@@ -482,6 +485,7 @@ function supabaseApi(){
     invitePasscode: async () => ok(await sb.rpc("invite_passcode")),
     renameMember: async (id, name) => ok(await sb.rpc("rename_member", { p_user:id, p_name:name })),
     mergeMembers: async (from, to) => ok(await sb.rpc("merge_members", { p_from:from, p_to:to })),
+    async nameHistory(){ const { data, error } = await sb.from("member_name_history").select("*").order("changed_at", {ascending:false}); if (error) throw error; return data; },
     async dbVersion(){ const { data, error } = await sb.rpc("db_version"); return error ? null : data; },
     async groupmeConnected(){ const { data, error } = await sb.rpc("groupme_connected"); return error ? null : data; },
     deleteChapter: async id => ok(await sb.from("chapters").delete().eq("id", id)),
@@ -586,6 +590,8 @@ function demoApi(){
     dbVersion: async () => DB_VERSION_NEEDED,
     async renameMember(id, name){
       name = name.trim().slice(0,40); if (!name) throw new Error("Please enter a name");
+      const oldName = id==="me" ? db.me.display_name : ((db.members||[]).find(x=>x.user_id===id)||{}).display_name;
+      if (oldName && oldName!==name) (db.nameHistory||=[]).unshift({id:nid(), user_id:id, old_name:oldName, new_name:name, kind:"rename", changed_by:me().display_name, changed_at:now()});
       if (id==="me"){ db.me.display_name = name; } else { const m=(db.members||[]).find(x=>x.user_id===id); if (m) m.display_name=name; }
       [db.notes, db.messages, db.updates||[], db.leaderNotes||[]].forEach(list=>list.forEach(x=>{ if (x.author_id===id) x.author_name=name; }));
       emit("class_options");
@@ -600,9 +606,12 @@ function demoApi(){
       db.reads = (db.reads||[]).filter(r=>!(r.user_id===from && db.reads.some(k=>k.user_id===to && k.chapter_id===r.chapter_id)));
       db.reads.forEach(r=>{ if (r.user_id===from) r.user_id=to; });
       if (f.is_leader){ if (to==="me") db.me.is_leader=true; else t.is_leader=true; }
+      (db.nameHistory||=[]).forEach(x=>{ if (x.user_id===from) x.user_id=to; });
+      db.nameHistory.unshift({id:nid(), user_id:to, old_name:f.display_name, new_name:t.display_name, kind:"merge", changed_by:me().display_name, changed_at:now()});
       db.members = (db.members||[]).filter(x=>x.user_id!==from);
       emit("class_options");
     },
+    nameHistory: async () => copy(db.nameHistory||[]),
     async invitePasscode(){ if (!me().is_leader) throw new Error("Only leaders can create invite links"); return "demo"; },
     async leaderNotes(cid){ if (!me().is_leader) return []; return copy((db.leaderNotes||=[]).filter(n=>n.chapter_id===cid)); },
     async addLeaderNote(chapter_id, body){ (db.leaderNotes||=[]).push({id:nid(), chapter_id, body, author_id:me().user_id, author_name:me().display_name, created_at:now()}); emit("leader_notes"); },
@@ -1516,6 +1525,9 @@ async function openMembers(){
         h("div", {class:"dlg-actions"}, h("button", {class:"btn ghost", onclick:close}, "Close")));
       return;
     }
+    let history = null;
+    try{ history = await api.nameHistory(); }catch{ history = null; }   // null = upgrade 12 not run yet
+    const histFor = id => (history||[]).filter(x=>x.user_id===id);
     const active = list.filter(m=>!m.removed), counts = {};
     active.forEach(m=>{ const k=m.display_name.trim().toLowerCase(); counts[k]=(counts[k]||0)+1; });
     const act = async (m, p, question) => {
@@ -1528,12 +1540,15 @@ async function openMembers(){
       h("ul", {class:"members"}, list.map(m => {
         const self = m.user_id===S.me.user_id, dup = !m.removed && counts[m.display_name.trim().toLowerCase()]>1;
         return h("li", {class:"member"+(m.removed?" removed":"")},
-          h("div", {class:"mname"}, m.display_name, self ? h("span", {class:"meta"}, " (you)") : null,
+          h("div", {class:"mname"},
+            h("button", {class:"name-btn", title:"See name history", onclick:()=>showHistory(m, histFor(m.user_id))}, m.display_name),
+            self ? h("span", {class:"meta"}, " (you)") : null,
             m.is_leader ? h("span", {class:"pill"}, "Leader") : null,
             m.removed ? h("span", {class:"pill gray"}, "Removed") : null,
             !m.removed && m.muted ? h("span", {class:"pill gray"}, "Read-only") : null,
             dup ? h("span", {class:"pill gray", title:"Same name on another device"}, "2+ devices") : null),
-          h("div", {class:"meta"}, `Joined ${shortDate(ymd(new Date(m.joined_at)))} · ${m.posts} post${m.posts==1?"":"s"} · last active ${when(m.last_active)}`),
+          h("div", {class:"meta"}, `Joined ${shortDate(ymd(new Date(m.joined_at)))} · ${m.posts} post${m.posts==1?"":"s"} · last active ${when(m.last_active)}`,
+            histFor(m.user_id).length ? ` · 🕓 ${histFor(m.user_id).length} name change${histFor(m.user_id).length>1?"s":""}` : ""),
           h("div", {class:"mact"},
             h("button", {class:"linkish small", onclick:async()=>{
               const name = prompt(`New name for ${m.display_name}:`, m.display_name);
@@ -1555,6 +1570,23 @@ async function openMembers(){
                 ]));
       })),
       h("div", {class:"dlg-actions"}, h("button", {class:"btn ghost", onclick:close}, "Close")));
+  }
+  function showHistory(m, rows){
+    const fmt = ts => new Date(ts).toLocaleString([], {month:"short", day:"numeric", year:"numeric", hour:"numeric", minute:"2-digit"});
+    const line = x =>
+      x.kind==="merge" ? `Merged with an older device entry named “${x.old_name}”${x.changed_by ? " by " + x.changed_by : ""}`
+      : x.kind==="self" ? `Changed their own name from “${x.old_name}” to “${x.new_name}” when rejoining`
+      : `Renamed from “${x.old_name}” to “${x.new_name}”${x.changed_by ? " by " + x.changed_by : ""}`;
+    const firstName = rows.length ? [...rows].reverse().find(x=>x.kind!=="merge")?.old_name : null;
+    dlg.replaceChildren(
+      h("h2", {}, `🕓 Name history`),
+      h("p", {}, h("strong", {}, m.display_name), m.user_id===S.me.user_id ? " (you)" : ""),
+      history===null ? h("p", {class:"error"}, "To keep name history, run upgrade-12-name-history.sql in Supabase.")
+      : h("ul", {class:"history"},
+          rows.map(x => h("li", {}, h("div", {}, line(x)), h("div", {class:"meta"}, fmt(x.changed_at)))),
+          h("li", {}, h("div", {}, `Joined as “${firstName || m.display_name}”`), h("div", {class:"meta"}, fmt(m.joined_at)))),
+      rows.length || history===null ? null : h("p", {class:"hint"}, "No name changes recorded. (Changes are recorded from upgrade 12 on.)"),
+      h("div", {class:"dlg-actions"}, h("button", {class:"btn ghost", onclick:()=>draw()}, "Back")));
   }
   async function mergeFlow(from, list){
     const others = list.filter(x=>x.user_id!==from.user_id && !x.removed);
