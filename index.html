@@ -142,6 +142,49 @@ dialog.settings{width:min(94vw,500px)}
 .version{text-align:center;font-size:.75rem;color:var(--muted);margin:1.5rem 0 0;opacity:.8}
 .version.left{text-align:left;margin:.8rem 0 0}
 body.present .version{display:none}
+.pill.gold{background:#fbefd2;color:#7a5600}
+.readrow{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.8rem 0 .4rem}
+.readrow a.btn{text-decoration:none}
+.done-btn{background:#e2f1e7;color:#1d6b3b}
+.readcount{flex-basis:100%}
+.open-prayers{margin-top:1rem;padding-top:.8rem;border-top:1px dashed var(--line)}
+.updates{list-style:none;margin:.2rem 0 .3rem;padding:0 0 0 .8rem;border-left:3px solid #fbefd2}
+.updates li{padding:.25rem 0}
+.updates .icon-btn{font-size:.8rem;padding:0 .3rem}
+.upd{font-style:italic}
+form.edit{flex-wrap:wrap}
+form.edit textarea{flex-basis:100%}
+.edit-btns{display:flex;gap:.4rem;align-items:center}
+.mic{flex:none;background:var(--accent-soft);border:0;border-radius:10px;width:2.7rem;height:2.7rem;font-size:1.15rem}
+.mic.on{background:#f6d8d2;animation:pulse 1.2s infinite}
+@keyframes pulse{50%{opacity:.55}}
+.sunday-btns{display:flex;gap:.5rem;flex-wrap:wrap}
+label.check{display:flex;align-items:center;gap:.5rem;font-weight:500;margin:.45rem 0}
+label.check input{width:1.2rem;height:1.2rem;accent-color:var(--accent)}
+label.field{display:block;font-weight:600;font-size:.9rem;margin:.9rem 0 .3rem}
+label.field select{margin-top:.3rem;font-weight:400}
+.qr-box{display:flex;justify-content:center;margin:.6rem 0}
+.qr-box svg{width:min(70vw,260px);height:auto}
+.qr-url{text-align:center;font-size:.85rem;color:var(--muted);word-break:break-all}
+#print{display:none}
+@media print{
+  body.printing{background:#fff}
+  body.printing > *:not(#print){display:none !important}
+  body.printing #print{display:block;font-family:Georgia,serif;color:#000;font-size:12pt;line-height:1.4}
+  #print h1{font-size:22pt;margin:.1rem 0}
+  #print h2{font-size:14pt;margin:1.1rem 0 .3rem;border-bottom:1px solid #999;padding-bottom:.15rem;display:block}
+  #print h3{font-size:12pt;margin:.6rem 0 .2rem}
+  #print li{margin:.3rem 0}
+  #print .p-class{text-transform:uppercase;letter-spacing:.08em;font-size:9pt;color:#555}
+  #print .p-sub{color:#444;font-style:italic;margin-bottom:.6rem}
+  #print .who-p{color:#555}
+  #print .upd-p{margin:.15rem 0 0 1rem;font-style:italic;color:#333}
+  #print .muted-p{color:#666;font-style:italic}
+  #print .p-foot{margin-top:1.5rem;font-size:9pt;color:#666}
+  #print .p-qr{text-align:center;padding-top:1in}
+  #print .qr-print svg{width:3.5in;height:3.5in}
+  #print section{break-inside:auto}
+}
 .pill.gray{background:#eee8df;color:var(--muted)}
 .hidden-post{opacity:.55}
 .hidden-post .body{font-style:italic}
@@ -173,6 +216,7 @@ h3{font-size:1rem;margin:0 0 .2rem}
 <body>
 <div id="app"><p class="empty">Loading…</p></div>
 <div id="toast" role="status"></div>
+<div id="print"></div>
 
 <script>
 /* ================================================================
@@ -187,9 +231,9 @@ const CONFIG = {
 /* ================================================================ */
 
 /* Build info: shown at the bottom of every page and in Settings */
-const APP_VERSION = "1.6";
+const APP_VERSION = "1.7";
 const APP_BUILD_DATE = "2026-12-09";
-const DB_VERSION_NEEDED = 6;      // the last upgrade-N.sql this page expects
+const DB_VERSION_NEEDED = 7;      // the last upgrade-N.sql this page expects
 
 const DEMO = /YOUR-PROJECT-ID/.test(CONFIG.SUPABASE_URL);
 const SECTIONS = [
@@ -208,6 +252,16 @@ const BOOKS = [["Genesis",50],["Exodus",40],["Leviticus",27],["Numbers",36],["De
   ["Ephesians",6],["Philippians",4],["Colossians",4],["1 Thessalonians",5],["2 Thessalonians",3],["1 Timothy",6],["2 Timothy",4],["Titus",3],
   ["Philemon",1],["Hebrews",13],["James",5],["1 Peter",5],["2 Peter",3],["1 John",5],["2 John",1],["3 John",1],["Jude",1],["Revelation",22]];
 const BOOK_CH = Object.fromEntries(BOOKS);
+/* Book codes used by bible.com / the YouVersion Bible app (same order as BOOKS) */
+const USFM = ("GEN EXO LEV NUM DEU JOS JDG RUT 1SA 2SA 1KI 2KI 1CH 2CH EZR NEH EST JOB PSA PRO ECC SNG ISA JER LAM EZK DAN HOS JOL AMO OBA JON MIC NAM HAB ZEP HAG ZEC MAL " +
+  "MAT MRK LUK JHN ACT ROM 1CO 2CO GAL EPH PHP COL 1TH 2TH 1TI 2TI TIT PHM HEB JAS 1PE 2PE 1JN 2JN 3JN JUD REV").split(" ");
+const BOOK_CODE = Object.fromEntries(BOOKS.map(([n],i)=>[n, USFM[i]]));
+/* Translations: label, bible.com version number, code in the link */
+const BIBLES = { KJV:["King James (KJV)",1,"KJV"], NKJV:["New King James (NKJV)",114,"NKJV"], NIV:["New International (NIV)",111,"NIV"],
+  ESV:["English Standard (ESV)",59,"ESV"], NLT:["New Living (NLT)",116,"NLT"], CSB:["Christian Standard (CSB)",1713,"CSB"],
+  NASB2020:["New American Standard 2020",2692,"NASB2020"], NASB1995:["New American Standard 1995",100,"NASB1995"],
+  AMP:["Amplified (AMP)",1588,"AMP"], MSG:["The Message (MSG)",97,"MSG"] };
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const isTouch = matchMedia("(pointer:coarse)").matches;
 
 /* ---------- tiny helpers ---------- */
@@ -254,6 +308,19 @@ function dayLabel(ts){
   if (d.toDateString()===now.toDateString()) return "Today";
   if (d.toDateString()===y.toDateString()) return "Yesterday";
   return d.toLocaleDateString([], {weekday:"long", month:"short", day:"numeric"});
+}
+function chapterParts(c){
+  if (c.book && c.chapter_num) return [c.book, c.chapter_num];
+  const m = /^(.+?)\s+(\d+)$/.exec((c.reference||"").trim());
+  if (!m) return null;
+  const book = BOOKS.find(([n])=>n.toLowerCase()===m[1].toLowerCase());
+  return book ? [book[0], Number(m[2])] : null;
+}
+function myBible(){ let v=null; try{ v = localStorage.getItem("my-bible"); }catch{} return BIBLES[v] ? v : (BIBLES[S.options.bible_version] ? S.options.bible_version : "NIV"); }
+function bibleUrl(c){
+  const parts = chapterParts(c); if (!parts) return null;
+  const [id, code] = BIBLES[myBible()].slice(1);
+  return `https://www.bible.com/bible/${id}/${BOOK_CODE[parts[0]]}.${parts[1]}.${code}`;
 }
 const clip = (s,n) => (s||"").length>n ? s.slice(0,n-1)+"…" : (s||"");
 const safeImg = u => typeof u==="string" && (/^https:\/\//.test(u) || /^data:image\//.test(u));
@@ -304,6 +371,14 @@ function supabaseApi(){
     memberList: async () => ok(await sb.rpc("member_list")),
     setMember: async (id, p) => ok(await sb.rpc("set_member", { p_user:id, p_leader:p.leader ?? null, p_removed:p.removed ?? null, p_muted:p.muted ?? null })),
     setHidden: async (type, id, hidden) => ok(await sb.rpc("set_hidden", { p_type:type, p_id:id, p_hidden:hidden })),
+    editMessage: async (id, body) => ok(await sb.from("messages").update({ body }).eq("id", id)),
+    async reads(cid){ const { data, error } = await sb.from("chapter_reads").select("*").eq("chapter_id", cid); if (error) throw error; return data; },
+    async setRead(cid, on){ on ? ok(await sb.from("chapter_reads").insert({ chapter_id:cid })) : ok(await sb.from("chapter_reads").delete().match({ chapter_id:cid, user_id:me.user_id })); },
+    memberNames: async () => (ok(await sb.from("members").select("*"))).filter(m=>!m.removed),
+    async noteUpdates(ids){ if (!ids.length) return []; const { data, error } = await sb.from("note_updates").select("*").in("note_id", ids).order("created_at"); if (error) throw error; return data; },
+    addNoteUpdate: async (note_id, body) => ok(await sb.from("note_updates").insert({ note_id, body })),
+    deleteNoteUpdate: async id => ok(await sb.from("note_updates").delete().eq("id", id)),
+    async openPrayers(){ const { data, error } = await sb.from("notes").select("*").eq("section","prayer").eq("answered", false).eq("hidden", false).order("created_at",{ascending:false}).limit(40); if (error) throw error; return data; },
     async dbVersion(){ const { data, error } = await sb.rpc("db_version"); return error ? null : data; },
     async groupmeConnected(){ const { data, error } = await sb.rpc("groupme_connected"); return error ? null : data; },
     deleteChapter: async id => ok(await sb.from("chapters").delete().eq("id", id)),
@@ -327,7 +402,7 @@ function supabaseApi(){
     },
     subscribe(cb){
       const ch = sb.channel("class-live");
-      for (const t of ["chapters","notes","messages","reactions","skipped_sundays","class_options"])
+      for (const t of ["chapters","notes","messages","reactions","skipped_sundays","class_options","chapter_reads","note_updates"])
         ch.on("postgres_changes", { event:"*", schema:"public", table:t }, p => cb(t, p));
       ch.subscribe();
     },
@@ -339,6 +414,7 @@ function demoApi(){
   let db; try{ db = JSON.parse(localStorage.getItem(KEY)); }catch{}
   if (!db) db = seed();
   db.options ||= { hidden_sections:[], chat_enabled:true, notify_sections:["question","prayer","stood_out","crossref"], notify_chat:false, notify_weekly:true };
+  db.options.bible_version ??= "NIV";
   const listeners = [];
   const save = () => { try{ localStorage.setItem(KEY, JSON.stringify(db)); }catch{} };
   const emit = (t, p) => { save(); listeners.forEach(cb => cb(t, p)); };
@@ -375,6 +451,8 @@ function demoApi(){
         {id:31, body:"Good idea. I'll bring my study Bible Sunday so we can compare.", author_id:T.id, author_name:T.n, created_at:ago(25), reply_to:30, photo_url:null},
         {id:32, body:"Coffee and donuts are on me this week ☕🍩", author_id:M.id, author_name:M.n, created_at:ago(3), reply_to:null, photo_url:null},
       ],
+      reads:[{chapter_id:1,user_id:"u1"},{chapter_id:1,user_id:"u2"}],
+      updates:[{id:60, note_id:15, body:"Surgery moved to Friday morning. Thank you all!", author_id:"u3", author_name:"Mark S.", created_at:ago(2)}],
       reactions:[
         {id:40,target_type:"note",target_id:12,emoji:"👍",user_id:"u1"},{id:41,target_type:"note",target_id:12,emoji:"👍",user_id:"u2"},
         {id:42,target_type:"note",target_id:15,emoji:"🙏",user_id:"u1"},{id:43,target_type:"note",target_id:15,emoji:"🙏",user_id:"u2"},
@@ -402,6 +480,14 @@ function demoApi(){
     async updateOptions(p){ Object.assign(db.options, p); emit("class_options"); },
     groupmeConnected: async () => true,
     dbVersion: async () => DB_VERSION_NEEDED,
+    async editMessage(id, body){ const m=db.messages.find(x=>x.id===id); if (m){ m.body=body; m.edited_at=now(); } emit("messages"); },
+    reads: async cid => copy((db.reads||=[]).filter(r=>r.chapter_id===cid)),
+    async setRead(cid, on){ db.reads ||= []; db.reads = db.reads.filter(r=>!(r.chapter_id===cid && r.user_id===me().user_id)); if (on) db.reads.push({chapter_id:cid, user_id:me().user_id}); emit("chapter_reads"); },
+    memberNames: async () => [{user_id:"me", display_name:me().display_name}, {user_id:"u1", display_name:"Linda R."}, {user_id:"u2", display_name:"Tom B."}, {user_id:"u3", display_name:"Mark S."}],
+    noteUpdates: async ids => copy((db.updates||=[]).filter(u=>ids.includes(u.note_id))),
+    async addNoteUpdate(note_id, body){ (db.updates||=[]).push({id:nid(), note_id, body, author_id:me().user_id, author_name:me().display_name, created_at:now()}); emit("note_updates"); },
+    async deleteNoteUpdate(id){ db.updates=(db.updates||[]).filter(u=>u.id!==id); emit("note_updates"); },
+    openPrayers: async () => copy(db.notes.filter(n=>n.section==="prayer" && !n.answered && !n.hidden).reverse().slice(0,40)),
     async memberList(){
       db.members ||= [
         {user_id:"u1", display_name:"Linda R.", is_leader:false, removed:false, joined_at:new Date(Date.now()-9e8).toISOString(), posts:3, last_active:new Date(Date.now()-2e7).toISOString()},
@@ -420,7 +506,7 @@ function demoApi(){
     async deleteChapter(id){ db.chapters=db.chapters.filter(c=>c.id!==id); db.notes=db.notes.filter(n=>n.chapter_id!==id); emit("chapters"); },
     notes: async cid => copy(db.notes.filter(n=>n.chapter_id===cid && (!n.hidden || me().is_leader || n.author_id===me().user_id))),
     async addNote(n){ db.notes.push({id:nid(), done:false, ...n, author_id:me().user_id, author_name:me().display_name, created_at:now()}); emit("notes"); },
-    async updateNote(id,p){ Object.assign(db.notes.find(n=>n.id===id)||{}, p); emit("notes"); },
+    async updateNote(id,p){ const n=db.notes.find(n=>n.id===id)||{}; if (p.body!=null && p.body!==n.body) n.edited_at=now(); Object.assign(n, p); emit("notes"); },
     async deleteNote(id){ db.notes=db.notes.filter(n=>n.id!==id); emit("notes"); },
     messages: async () => copy(db.messages.filter(m=>!m.hidden || me().is_leader || m.author_id===me().user_id).slice(-200)),
     async setHidden(type, id, hidden){ const row=(type==="note"?db.notes:db.messages).find(x=>x.id===id); if (row) row.hidden=hidden; emit(type==="note"?"notes":"messages"); },
@@ -446,6 +532,7 @@ const S = {
   skips:[], showPast:false, optionsMissing:false,
   options:{ hidden_sections:[], chat_enabled:true, notify_sections:["question","prayer","stood_out","crossref"], notify_chat:false, notify_weekly:true }, plan:{ book:"James", from:1, to:5, start:null },
   chapters:[], chapterId:null, notes:[], noteReacts:[], messages:[], msgReacts:[],
+  reads:[], members:[], updates:[], openPrayers:[], editing:null, updating:null, recording:null, dbBehind:false,
   drafts:{}, replyTo:null, pendingPhoto:null, sending:false, unread:0, stickBottom:true, present:false, joinName:"",
 };
 const currentChapter = () => S.chapters.find(c=>c.id===S.chapterId) || null;
@@ -466,10 +553,19 @@ async function loadChapters(){
   }
 }
 async function loadNotes(){
-  if (!S.chapterId){ S.notes=[]; S.noteReacts=[]; return; }
+  if (!S.chapterId){ S.notes=[]; S.noteReacts=[]; S.reads=[]; S.openPrayers=[]; S.updates=[]; return; }
   S.notes = await api.notes(S.chapterId);
-  S.noteReacts = await api.reactions("note", S.notes.map(n=>n.id));
+  // Newer features: keep working (quietly) if the database upgrade hasn't been run yet
+  try{
+    const [reads, open] = await Promise.all([api.reads(S.chapterId), api.openPrayers()]);
+    S.reads = reads;
+    S.openPrayers = open.filter(n=>n.chapter_id!==S.chapterId);
+    S.updates = await api.noteUpdates([...S.notes, ...S.openPrayers].filter(n=>n.section==="prayer").map(n=>n.id));
+    S.dbBehind = false;
+  }catch{ S.reads=[]; S.openPrayers=[]; S.updates=[]; S.dbBehind=true; }
+  S.noteReacts = await api.reactions("note", [...S.notes, ...S.openPrayers].map(n=>n.id));
 }
+async function loadMembers(){ try{ S.members = await api.memberNames(); }catch{ S.members=[]; } }
 async function loadMessages(){
   S.messages = await api.messages();
   S.msgReacts = await api.reactions("message", S.messages.map(m=>m.id));
@@ -487,12 +583,12 @@ async function flush(){
       await loadOptions();
       const fresh = await api.restore();
       if (!fresh) return location.reload();          // this person was removed
-      S.me = fresh;
+      S.me = fresh; await loadMembers();
       t.add("notes"); t.add("messages");             // a post may have been hidden or unhidden
     }
     if (t.has("skipped_sundays")) await loadSkips();
     if (t.has("chapters")) await loadChapters();
-    if (t.has("chapters") || t.has("notes") || t.has("reactions")) await loadNotes();
+    if (t.has("chapters") || t.has("notes") || t.has("reactions") || t.has("chapter_reads") || t.has("note_updates")) await loadNotes();
     if (t.has("messages") || t.has("reactions")) await loadMessages();
     render();
   }catch(e){ toast(e.message); }
@@ -554,9 +650,21 @@ function studyView(){
     h("div", {class:"hero"},
       h("div", {class:"eyebrow"}, c.week_of ? "For " + fmtWeek(c.week_of) : "This week"),
       h("h1", {}, c.reference), c.theme ? h("p", {class:"theme"}, c.theme) : null,
+      readRow(c),
       S.me.is_leader ? h("button", {class:"linkish danger small", onclick:()=>deleteChapter(c)}, "Delete chapter") : null),
     visibleSections().map(sec => sectionCard(c, sec)),
   ];
+}
+function readRow(c){
+  const url = bibleUrl(c), iRead = S.reads.some(r=>r.user_id===S.me.user_id);
+  const names = S.reads.map(r=>S.members.find(m=>m.user_id===r.user_id)?.display_name).filter(Boolean);
+  const total = S.members.length;
+  return h("div", {class:"readrow"},
+    url ? h("a", {class:"btn small", href:url, target:"_blank", rel:"noopener"}, `📖 Read ${c.reference} (${BIBLES[myBible()][2]})`) : null,
+    S.dbBehind ? null : h("button", {class:"btn small "+(iRead?"done-btn":"ghost"), "aria-pressed":String(iRead), onclick:()=>toggleRead(c, !iRead)}, iRead ? "✓ I've read it" : "☐ I've read it"),
+    S.dbBehind ? null : h("div", {class:"meta readcount"},
+      S.reads.length ? `${S.reads.length}${total ? " of "+total : ""} ${S.reads.length===1?"has":"have"} read it` : "Be the first to check it off!",
+      S.me.is_leader && names.length ? h("div", {}, "Read by: " + names.join(", ")) : null));
 }
 function sectionCard(c, sec){
   const notes = S.notes.filter(n=>n.section===sec.key), key = `note-${c.id}-${sec.key}`;
@@ -566,15 +674,32 @@ function sectionCard(c, sec){
     notes.length ? h("ul", {class:"notes"}, notes.map(noteItem)) : null,
     canPost() ? h("form", {class:"add", onsubmit:e=>{ e.preventDefault(); postNote(c.id, sec.key, key); }},
       h("textarea", {rows:2, placeholder:sec.ph, "data-draft":key, "aria-label":sec.label, oninput:e=>S.drafts[key]=e.target.value}, S.drafts[key]||""),
-      h("button", {class:"btn"}, "Post")) : null);
+      micBtn(key),
+      h("button", {class:"btn"}, "Post")) : null,
+    sec.key==="prayer" && S.openPrayers.length ? h("div", {class:"open-prayers"},
+      h("h3", {}, "Still praying for"),
+      h("p", {class:"hint"}, "Earlier requests that haven't been marked answered."),
+      h("ul", {class:"notes"}, S.openPrayers.map(noteItem))) : null);
 }
 function noteItem(n){
   const canDel = n.author_id===S.me.user_id || S.me.is_leader;
+  const mine = n.author_id===S.me.user_id, isPrayer = n.section==="prayer";
+  const canUpdate = isPrayer && canPost() && (mine || S.me.is_leader) && !S.dbBehind;
+  const ups = S.updates.filter(u=>u.note_id===n.id);
   return h("li", {class:"note"+(n.done?" done":"")+(n.hidden?" hidden-post":"")},
-    h("div", {class:"meta"}, h("strong",{}, n.author_name), " · ", when(n.created_at), n.done ? h("span",{class:"pill"},"Discussed") : null, hiddenTag(n)),
-    h("div", {class:"body"}, n.body),
+    h("div", {class:"meta"}, h("strong",{}, n.author_name), " · ", when(n.created_at), n.edited_at ? " (edited)" : "",
+      n.done ? h("span",{class:"pill"},"Discussed") : null, n.answered ? h("span",{class:"pill gold"},"🙌 Answered") : null, hiddenTag(n)),
+    isEditing("note", n) ? editForm("note", n) : h("div", {class:"body"}, n.body),
+    ups.length ? h("ul", {class:"updates"}, ups.map(u => h("li", {},
+      h("div", {class:"meta"}, h("strong",{}, "Update"), " · ", u.author_name, " · ", when(u.created_at),
+        (u.author_id===S.me.user_id || S.me.is_leader) ? h("button", {class:"icon-btn", title:"Delete update", "aria-label":"Delete update", onclick:()=>deleteUpdate(u)}, "✕") : null),
+      h("div", {class:"body"}, u.body)))) : null,
+    S.updating===n.id ? updateForm(n) : null,
     h("div", {class:"row"}, reactBar("note", n.id, S.noteReacts),
       h("div", {class:"actions"},
+        canUpdate && S.updating!==n.id ? h("button", {class:"linkish small", onclick:()=>{ S.updating=n.id; render(); }}, "Add update") : null,
+        canUpdate ? h("button", {class:"linkish small", onclick:()=>markAnswered(n, !n.answered)}, n.answered ? "Not answered yet" : "🙌 Answered") : null,
+        mine && canPost() && !isEditing("note", n) ? h("button", {class:"linkish small", onclick:()=>startEdit("note", n)}, "Edit") : null,
         hideBtn("note", n),
         canDel ? h("button", {class:"icon-btn", title:"Delete", "aria-label":"Delete", onclick:()=>deleteNote(n)}, "🗑") : null)));
 }
@@ -609,14 +734,15 @@ const shown = k => visibleSections().some(x=>x.key===k);
 function msgItem(m){
   const mine = m.author_id===S.me.user_id, parent = m.reply_to ? S.messages.find(x=>x.id===m.reply_to) : null;
   return h("li", {class:"msg"+(mine?" mine":"")+(m.hidden?" hidden-post":""), id:"m"+m.id},
-    h("div", {class:"meta"}, h("strong",{}, m.author_name), " · ", when(m.created_at), hiddenTag(m)),
+    h("div", {class:"meta"}, h("strong",{}, m.author_name), " · ", when(m.created_at), m.edited_at ? " (edited)" : "", hiddenTag(m)),
     parent ? h("div", {class:"quote"}, h("strong",{}, parent.author_name+": "), clip(parent.body || "📷 Photo", 90)) : null,
-    m.body ? h("div", {class:"body"}, m.body) : null,
+    isEditing("message", m) ? editForm("message", m) : (m.body ? h("div", {class:"body"}, m.body) : null),
     safeImg(m.photo_url) ? h("a", {href:m.photo_url, target:"_blank", rel:"noopener"}, h("img", {src:m.photo_url, alt:"Photo from "+m.author_name, loading:"lazy"})) : null,
     h("div", {class:"row"}, reactBar("message", m.id, S.msgReacts),
       h("div", {class:"actions"},
         canPost() ? h("button", {class:"linkish small", onclick:()=>{ S.replyTo=m.id; render(); $("#composer textarea")?.focus(); }}, "Reply") : null,
         m.body && shown("question") && canPost() && !m.hidden ? h("button", {class:"linkish small", title:"Add this to the Sunday questions", onclick:()=>saveToSunday(m)}, "⭐ Save to Sunday") : null,
+        mine && canPost() && m.body && !isEditing("message", m) ? h("button", {class:"linkish small", onclick:()=>startEdit("message", m)}, "Edit") : null,
         hideBtn("message", m),
         (mine || S.me.is_leader) ? h("button", {class:"icon-btn", title:"Delete", "aria-label":"Delete", onclick:()=>deleteMessage(m)}, "🗑") : null)));
 }
@@ -633,6 +759,7 @@ function composer(){
       h("textarea", {rows:1, placeholder:"Message the class…", "data-draft":"chat", "aria-label":"Message",
         oninput:e=>S.drafts.chat=e.target.value,
         onkeydown:e=>{ if (e.key==="Enter" && !e.shiftKey && !isTouch){ e.preventDefault(); sendMessage(); } }}, S.drafts.chat||""),
+      micBtn("chat"),
       h("button", {class:"btn", disabled:S.sending}, S.sending ? "Sending…" : "Send")));
 }
 
@@ -645,12 +772,17 @@ function sundayView(){
   const qs = by("question").sort((a,b)=>score(b)-score(a) || a.id-b.id);
   const block = (title, items, row, empty) => h("section", {class:"card"}, h("h2",{}, title),
     items.length ? h("ul", {class:"plain"}, items.map(row)) : h("p", {class:"hint"}, empty));
-  const simple = n => h("li", {class:"q"}, h("div",{}, h("div",{class:"body"}, n.body), h("div",{class:"meta"}, "— ", n.author_name)));
+  const simple = n => h("li", {class:"q"}, h("div",{},
+    h("div",{class:"body"}, n.body, n.answered ? h("span",{class:"pill gold"},"🙌 Answered") : null),
+    S.updates.filter(u=>u.note_id===n.id).map(u=>h("div",{class:"meta upd"}, "Update: " + u.body)),
+    h("div",{class:"meta"}, "— ", n.author_name)));
   return [
     chapterPicker(),
     h("div", {class:"sunday-head"},
       h("div", {}, h("div",{class:"eyebrow"}, c.week_of ? fmtWeek(c.week_of) : "Sunday"), h("h1",{}, c.reference), c.theme ? h("p",{class:"theme"}, c.theme) : null),
-      h("button", {class:"btn ghost", onclick:togglePresent}, S.present ? "Exit presentation" : "📺 Present on a TV")),
+      h("div", {class:"sunday-btns"},
+        h("button", {class:"btn ghost", onclick:togglePresent}, S.present ? "Exit presentation" : "📺 Present on a TV"),
+        S.present ? null : h("button", {class:"btn ghost", onclick:openReport}, "🖨 Print report"))),
     !shown("question") ? null : block("❓ Questions to discuss", qs, (n,i) => h("li", {class:"q"+(n.done?" done":"")},
       S.me.is_leader
         ? h("input", {type:"checkbox", checked:!!n.done, "aria-label":"Mark discussed", onchange:e=>markDone(n, e.target.checked)})
@@ -660,7 +792,7 @@ function sundayView(){
       "No questions yet. Add some on the Study tab, or ⭐ save them from Chat."),
     shown("stood_out") ? block("📖 What stood out", by("stood_out"), simple, "Nothing posted yet.") : null,
     shown("crossref") ? block("🔎 Cross-references", by("crossref"), simple, "Nothing posted yet.") : null,
-    shown("prayer") ? block("🙏 Prayer requests", by("prayer"), simple, "No prayer requests yet.") : null,
+    shown("prayer") ? block("🙏 Prayer requests", [...by("prayer"), ...S.openPrayers], simple, "No prayer requests yet.") : null,
   ];
 }
 function togglePresent(){
@@ -824,6 +956,146 @@ function makeCurrent(c){
   run(async()=>{ await api.setSchedule(updates); S.chapterId=c.id; toast(`${c.reference} is this week's chapter`); }, reloadSchedule);
 }
 
+/* ---- editing, prayer updates, voice typing ---- */
+const isEditing = (type, x) => S.editing && S.editing.type===type && S.editing.id===x.id;
+function startEdit(type, x){ S.editing={type, id:x.id}; S.drafts[`edit-${type}-${x.id}`]=x.body; render(); }
+function editForm(type, x){
+  const key = `edit-${type}-${x.id}`;
+  return h("form", {class:"add edit", onsubmit:e=>{ e.preventDefault(); saveEdit(type, x, key); }},
+    h("textarea", {rows:3, "data-draft":key, "aria-label":"Edit", oninput:e=>S.drafts[key]=e.target.value}, S.drafts[key]??x.body),
+    micBtn(key),
+    h("div", {class:"edit-btns"},
+      h("button", {class:"btn small"}, "Save"),
+      h("button", {type:"button", class:"linkish small", onclick:()=>{ S.editing=null; render(); }}, "Cancel")));
+}
+function saveEdit(type, x, key){
+  const body = (S.drafts[key]||"").trim(); if (!body) return toast("A post can't be empty. Use 🗑 to delete it instead.");
+  run(async()=>{ type==="note" ? await api.updateNote(x.id, {body}) : await api.editMessage(x.id, body); S.editing=null; delete S.drafts[key]; },
+      type==="note" ? loadNotes : loadMessages);
+}
+function updateForm(n){
+  const key = `upd-${n.id}`;
+  return h("form", {class:"add edit", onsubmit:e=>{ e.preventDefault(); postUpdate(n, key); }},
+    h("textarea", {rows:2, placeholder:"Share an update on this request…", "data-draft":key, "aria-label":"Prayer update", oninput:e=>S.drafts[key]=e.target.value}, S.drafts[key]||""),
+    micBtn(key),
+    h("div", {class:"edit-btns"},
+      h("button", {class:"btn small"}, "Post update"),
+      h("button", {type:"button", class:"linkish small", onclick:()=>{ S.updating=null; render(); }}, "Cancel")));
+}
+function postUpdate(n, key){
+  const body = (S.drafts[key]||"").trim(); if (!body) return;
+  run(async()=>{ await api.addNoteUpdate(n.id, body); S.updating=null; S.drafts[key]=""; }, loadNotes);
+}
+function deleteUpdate(u){ if (confirm("Delete this update?")) run(()=>api.deleteNoteUpdate(u.id), loadNotes); }
+function markAnswered(n, answered){
+  if (answered && !confirm("Mark this prayer request as answered? 🙌")) return;
+  run(()=>api.updateNote(n.id, {answered}), loadNotes);
+}
+function toggleRead(c, on){ run(()=>api.setRead(c.id, on), loadNotes); }
+
+let recognizer = null;
+function micBtn(key){
+  if (!SR) return null;            // this browser can't do voice typing; the keyboard's mic still works
+  const on = S.recording===key;
+  return h("button", {type:"button", class:"mic"+(on?" on":""), title: on ? "Stop listening" : "Speak instead of typing",
+    "aria-label": on ? "Stop voice typing" : "Voice typing", onclick:()=>toggleMic(key)}, on ? "⏹" : "🎤");
+}
+function toggleMic(key){
+  if (recognizer){ recognizer.stop(); return; }
+  try{
+    recognizer = new SR();
+    recognizer.lang = navigator.language || "en-US";
+    recognizer.interimResults = true;
+    recognizer.continuous = true;
+    const base = (S.drafts[key]||"").trim();
+    recognizer.onresult = e => {
+      let said = ""; for (const r of e.results) said += r[0].transcript;
+      said = said.trim(); if (said && !base) said = said[0].toUpperCase() + said.slice(1);
+      S.drafts[key] = (base ? base + " " : "") + said;
+      const el = document.querySelector(`[data-draft="${CSS.escape(key)}"]`); if (el) el.value = S.drafts[key];
+    };
+    recognizer.onerror = e => { if (e.error!=="aborted" && e.error!=="no-speech") toast(e.error==="not-allowed" ? "Microphone access was blocked. Allow it in your browser settings." : "Voice typing stopped ("+e.error+")"); };
+    recognizer.onend = () => { recognizer=null; S.recording=null; render(); };
+    S.recording = key; recognizer.start(); render();
+  }catch(e){ recognizer=null; S.recording=null; toast("Voice typing isn't available here. Try the microphone on your keyboard."); }
+}
+
+/* ---- printable report ---- */
+function openReport(){
+  const c = currentChapter(); if (!c) return;
+  const opts = [["question","❓ Questions"],["stood_out","📖 What stood out"],["crossref","🔎 Cross-references"],["prayer","🙏 Prayer requests (with updates)"]]
+    .filter(([k])=>shown(k));
+  const dlg = h("dialog", {},
+    h("form", {onsubmit:e=>{ e.preventDefault(); const f=e.target.elements;
+        const pick = { sections: opts.map(([k])=>k).filter(k=>f["r_"+k].checked), names:f.r_names.checked, reads:f.r_reads?.checked };
+        dlg.close(); dlg.remove(); printReport(c, pick); }},
+      h("h2", {}, "🖨 Print report"),
+      h("p", {class:"hint"}, `${c.reference}${c.week_of ? ", " + fmtWeek(c.week_of) : ""}. Choose what to include:`),
+      opts.map(([k,label]) => h("label", {class:"check"}, h("input", {type:"checkbox", name:"r_"+k, checked:true}), " ", label)),
+      h("label", {class:"check"}, h("input", {type:"checkbox", name:"r_names", checked:true}), " Show who wrote each item"),
+      S.me.is_leader && !S.dbBehind ? h("label", {class:"check"}, h("input", {type:"checkbox", name:"r_reads", checked:false}), " Who has read the chapter") : null,
+      h("p", {class:"hint"}, "Tip: in the print window you can also choose “Save as PDF.”"),
+      h("div", {class:"dlg-actions"},
+        h("button", {type:"button", class:"btn ghost", onclick:()=>{ dlg.close(); dlg.remove(); }}, "Cancel"),
+        h("button", {class:"btn"}, "Print"))));
+  document.body.append(dlg); dlg.showModal();
+}
+function printReport(c, pick){
+  const score = n => S.noteReacts.filter(r=>r.target_id===n.id).length;
+  const by = k => S.notes.filter(n=>n.section===k && !n.hidden);
+  const who = n => pick.names ? h("span", {class:"who-p"}, " (" + n.author_name + ")") : null;
+  const item = n => h("li", {}, n.body, who(n),
+    n.answered ? h("strong", {}, "  🙌 Answered") : null,
+    S.updates.filter(u=>u.note_id===n.id).map(u=>h("div", {class:"upd-p"}, "Update" + (pick.names ? " from " + u.author_name : "") + ", " + shortDate(ymd(new Date(u.created_at))) + ": " + u.body)));
+  const titles = { question:"Questions to discuss", stood_out:"What stood out", crossref:"Cross-references", prayer:"Prayer requests" };
+  const sections = pick.sections.map(k => {
+    let list = by(k); if (k==="question") list = list.sort((a,b)=>score(b)-score(a) || a.id-b.id);
+    const extra = k==="prayer" ? S.openPrayers : [];
+    return h("section", {},
+      h("h2", {}, titles[k]),
+      list.length ? h(k==="question" ? "ol" : "ul", {}, list.map(item)) : h("p", {class:"muted-p"}, "Nothing posted."),
+      extra.length ? [h("h3", {}, "Still praying for"), h("ul", {}, extra.map(item))] : null);
+  });
+  const readers = S.reads.map(r=>S.members.find(m=>m.user_id===r.user_id)?.display_name).filter(Boolean);
+  const out = $("#print");
+  out.replaceChildren(...[
+    h("div", {class:"p-class"}, CONFIG.CLASS_NAME),
+    h("h1", {}, c.reference),
+    h("div", {class:"p-sub"}, [c.theme, c.week_of ? fmtWeek(c.week_of) : null].filter(Boolean).join("  ·  ")),
+    pick.reads ? h("p", {}, h("strong", {}, `Read the chapter (${readers.length}${S.members.length ? " of " + S.members.length : ""}): `), readers.join(", ") || "none yet") : null,
+    sections,
+    h("div", {class:"p-foot"}, `Printed ${new Date().toLocaleDateString([], {month:"long", day:"numeric", year:"numeric"})}`)].flat(Infinity).filter(Boolean));
+  document.body.classList.add("printing");
+  setTimeout(()=>{ window.print(); }, 50);
+}
+window.addEventListener("afterprint", ()=>document.body.classList.remove("printing"));
+
+/* ---- invite QR code ---- */
+function siteUrl(){ return location.origin + location.pathname.replace(/index\.html$/, ""); }
+async function openQr(){
+  try{ if (!window.qrcode) await loadScript("qrcode.js"); }catch{ return toast("Couldn't load the QR code tool. Make sure qrcode.js was uploaded with the site."); }
+  const q = qrcode(0, "M"); q.addData(siteUrl()); q.make();
+  const svg = () => { const d=document.createElement("div"); d.innerHTML = q.createSvgTag({cellSize:8, margin:2, scalable:true}); return d.firstElementChild; };
+  const dlg = h("dialog", {class:"qr-dlg"},
+    h("h2", {}, "📱 Invite someone"),
+    h("p", {class:"hint"}, "Have them point their phone camera at this code to open the class site. They'll still need the class passcode to join."),
+    h("div", {class:"qr-box"}, svg()),
+    h("p", {class:"qr-url"}, siteUrl()),
+    h("div", {class:"dlg-actions"},
+      h("button", {class:"btn ghost", onclick:()=>{ dlg.close(); dlg.remove(); }}, "Close"),
+      h("button", {class:"btn", onclick:()=>{ dlg.close(); dlg.remove();
+        $("#print").replaceChildren(
+          h("div", {class:"p-qr"},
+            h("h1", {}, CONFIG.CLASS_NAME),
+            h("p", {class:"p-sub"}, "Weekly notes, questions, prayer requests and chat"),
+            h("div", {class:"qr-print"}, svg()),
+            h("p", {}, "Scan with your phone's camera to open the class site."),
+            h("p", {}, "Ask a class leader for the passcode."),
+            h("p", {class:"qr-url"}, siteUrl())));
+        document.body.classList.add("printing"); setTimeout(()=>window.print(), 50); }}, "🖨 Print")));
+  document.body.append(dlg); dlg.showModal();
+}
+
 /* ================================================================
    ACTIONS
    ================================================================ */
@@ -906,12 +1178,18 @@ async function openSettings(){
           notify_sections: SECTIONS.filter(x=>f["gm_"+x.key].checked).map(x=>x.key),
           notify_chat: f.gm_chat.checked,
           ...(f.gm_weekly ? { notify_weekly: f.gm_weekly.checked } : {}),
+          ...(f.bible ? { bible_version: f.bible.value } : {}),
         };
         try{ await api.updateOptions(patch); close(); await loadOptions(); render(); toast("Settings saved"); }
         catch(err){ toast(err.message); }
       }},
       h("h2", {}, "⚙ Settings"),
       h("p", {class:"meta"}, `Signed in as ${S.me.display_name}${L ? " (leader)" : ""}`),
+      h("label", {class:"field"}, "My Bible translation (for “Read” buttons)",
+        h("select", {onchange:e=>{ try{ e.target.value ? localStorage.setItem("my-bible", e.target.value) : localStorage.removeItem("my-bible"); }catch{} render(); }},
+          h("option", {value:""}, `Class default (${BIBLES[S.options.bible_version]?.[2] || "NIV"})`),
+          Object.entries(BIBLES).map(([k,[label]]) => h("option", {value:k, selected:(()=>{ try{ return localStorage.getItem("my-bible")===k; }catch{ return false; } })()}, label)))),
+      h("button", {type:"button", class:"btn ghost wide", onclick:()=>{ close(); openQr(); }}, "📱 Invite QR code"),
       !L ? h("p", {class:"version left"}, `Site version ${APP_VERSION} (${APP_BUILD_DATE})`) : null,
       L && S.optionsMissing ? h("p", {class:"error"}, "To use class settings, run upgrade-3-settings.sql in Supabase first.") : null,
       L && !S.optionsMissing ? [
@@ -925,6 +1203,8 @@ async function openSettings(){
               h("td", {}, "📅 Sunday 1 PM chapter post", h("div", {class:"meta"}, "Posts next week's chapter, plus an update if it changes")),
               h("td", {class:"meta"}, "—"),
               h("td", {}, h("input", {type:"checkbox", name:"gm_weekly", checked:o.notify_weekly!==false, "aria-label":"Post the weekly chapter to GroupMe"}))) : null)),
+        "bible_version" in o ? h("label", {class:"field"}, "Class Bible translation",
+          h("select", {name:"bible"}, Object.entries(BIBLES).map(([k,[label]]) => h("option", {value:k, selected:o.bible_version===k}, label)))) : null,
         h("p", {class:"hint", id:"gmStatus"}, "Checking GroupMe…"),
         h("button", {type:"button", class:"btn ghost wide", onclick:()=>{ close(); openMembers(); }}, "👥 Class members"),
         h("p", {class:"version left", id:"dbStatus"}, `Site version ${APP_VERSION} (${APP_BUILD_DATE}) · checking database…`),
@@ -1032,7 +1312,7 @@ function renderJoin(error){
 let subscribed = false;
 async function start(){
   if (!subscribed){ api.subscribe(onChange); subscribed = true; }
-  await Promise.all([loadChapters(), loadSkips(), loadOptions()]);
+  await Promise.all([loadChapters(), loadSkips(), loadOptions(), loadMembers()]);
   await Promise.all([loadNotes(), loadMessages()]);
   render();
 }
