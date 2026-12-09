@@ -140,6 +140,9 @@ dialog.settings{width:min(94vw,500px)}
 .mname{font-weight:600}
 .mact{display:flex;gap:.3rem;flex-wrap:wrap;margin-top:.15rem}
 .pill.gray{background:#eee8df;color:var(--muted)}
+.hidden-post{opacity:.55}
+.hidden-post .body{font-style:italic}
+.react:disabled{cursor:default}
 .btn.ghost.wide{margin-top:.4rem}
 /* schedule */
 .sched{list-style:none;margin:0;padding:0}
@@ -291,7 +294,8 @@ function supabaseApi(){
     async options(){ const { data, error } = await sb.from("class_options").select("*").eq("id",1).maybeSingle(); return error ? null : data; },
     updateOptions: async p => ok(await sb.from("class_options").update({ ...p, updated_at:new Date().toISOString() }).eq("id",1)),
     memberList: async () => ok(await sb.rpc("member_list")),
-    setMember: async (id, p) => ok(await sb.rpc("set_member", { p_user:id, p_leader:p.leader ?? null, p_removed:p.removed ?? null })),
+    setMember: async (id, p) => ok(await sb.rpc("set_member", { p_user:id, p_leader:p.leader ?? null, p_removed:p.removed ?? null, p_muted:p.muted ?? null })),
+    setHidden: async (type, id, hidden) => ok(await sb.rpc("set_hidden", { p_type:type, p_id:id, p_hidden:hidden })),
     async groupmeConnected(){ const { data, error } = await sb.rpc("groupme_connected"); return error ? null : data; },
     deleteChapter: async id => ok(await sb.from("chapters").delete().eq("id", id)),
     notes: async cid => ok(await sb.from("notes").select("*").eq("chapter_id", cid).order("created_at")),
@@ -398,16 +402,18 @@ function demoApi(){
       return copy([meRow, ...db.members].sort((a,b)=>(a.removed-b.removed) || a.display_name.localeCompare(b.display_name)));
     },
     async setMember(id, p){
-      if (id==="me" && (p.removed || p.leader===false)) throw new Error("You can't remove yourself or your own leader role. Ask another leader.");
+      if (id==="me" && (p.removed || p.muted || p.leader===false)) throw new Error("You can't change your own access. Ask another leader.");
       const m = db.members.find(x=>x.user_id===id); if (!m) return;
-      if (p.leader!=null) m.is_leader=p.leader; if (p.removed!=null) m.removed=p.removed; if (m.removed) m.is_leader=false; save();
+      if (p.leader!=null) m.is_leader=p.leader; if (p.removed!=null) m.removed=p.removed; if (p.muted!=null) m.muted=p.muted;
+      if (m.removed || m.muted) m.is_leader=false; save();
     },
     async deleteChapter(id){ db.chapters=db.chapters.filter(c=>c.id!==id); db.notes=db.notes.filter(n=>n.chapter_id!==id); emit("chapters"); },
-    notes: async cid => copy(db.notes.filter(n=>n.chapter_id===cid)),
+    notes: async cid => copy(db.notes.filter(n=>n.chapter_id===cid && (!n.hidden || me().is_leader || n.author_id===me().user_id))),
     async addNote(n){ db.notes.push({id:nid(), done:false, ...n, author_id:me().user_id, author_name:me().display_name, created_at:now()}); emit("notes"); },
     async updateNote(id,p){ Object.assign(db.notes.find(n=>n.id===id)||{}, p); emit("notes"); },
     async deleteNote(id){ db.notes=db.notes.filter(n=>n.id!==id); emit("notes"); },
-    messages: async () => copy(db.messages.slice(-200)),
+    messages: async () => copy(db.messages.filter(m=>!m.hidden || me().is_leader || m.author_id===me().user_id).slice(-200)),
+    async setHidden(type, id, hidden){ const row=(type==="note"?db.notes:db.messages).find(x=>x.id===id); if (row) row.hidden=hidden; emit(type==="note"?"notes":"messages"); },
     async addMessage(m){ db.messages.push({id:nid(), ...m, author_id:me().user_id, author_name:me().display_name, created_at:now()}); emit("messages", {eventType:"INSERT", new:{author_id:me().user_id}}); },
     async deleteMessage(id){ db.messages=db.messages.filter(m=>m.id!==id); emit("messages"); },
     reactions: async (type, ids) => copy(db.reactions.filter(r=>r.target_type===type && ids.includes(r.target_id))),
@@ -439,6 +445,7 @@ async function loadSkips(){ S.skips = await api.skips(); }
 async function loadOptions(){ const o = await api.options(); if (o){ S.options=o; S.optionsMissing=false; } else S.optionsMissing=true; }
 const visibleSections = () => SECTIONS.filter(x=>!(S.options.hidden_sections||[]).includes(x.key));
 const chatOn = () => S.options.chat_enabled !== false;
+const canPost = () => !S.me?.muted;
 
 async function loadChapters(){
   S.chapters = await api.chapters();
@@ -466,7 +473,13 @@ function onChange(table, payload){
 async function flush(){
   const t = new Set(pending); pending.clear();
   try{
-    if (t.has("class_options")) await loadOptions();
+    if (t.has("class_options")){
+      await loadOptions();
+      const fresh = await api.restore();
+      if (!fresh) return location.reload();          // this person was removed
+      S.me = fresh;
+      t.add("notes"); t.add("messages");             // a post may have been hidden or unhidden
+    }
     if (t.has("skipped_sundays")) await loadSkips();
     if (t.has("chapters")) await loadChapters();
     if (t.has("chapters") || t.has("notes") || t.has("reactions")) await loadNotes();
@@ -485,7 +498,7 @@ function render(){
 
   if (S.tab==="chat" && !chatOn()) S.tab="study";
   const view = S.tab==="chat" ? chatView() : S.tab==="sunday" ? sundayView() : S.tab==="schedule" ? scheduleView() : studyView();
-  $("#app").replaceChildren(...[header(), h("main", {class:"tab-"+S.tab}, view), S.tab==="chat" ? composer() : null].flat().filter(Boolean));
+  $("#app").replaceChildren(...[header(), h("main", {class:"tab-"+S.tab}, view), S.tab==="chat" && canPost() ? composer() : null].flat().filter(Boolean));
 
   if ($("#planForm")) updatePlanPreview();
   if (focusKey){ const el = document.querySelector(`[data-draft="${CSS.escape(focusKey)}"]`); if (el){ el.focus({preventScroll:true}); try{ el.setSelectionRange(...sel); }catch{} } }
@@ -501,7 +514,8 @@ function header(){
         h("div", {class:"brand"}, h("span",{},"📖"), CONFIG.CLASS_NAME),
         h("button", {class:"who", onclick:openSettings, title:"Settings and sign out"}, "⚙ " + S.me.display_name + (S.me.is_leader ? " · Leader" : ""))),
       h("nav", {class:"tabs"}, tab("study","Study"), chatOn() ? tab("chat","Chat", S.unread) : null, tab("sunday","Sunday"), tab("schedule","Schedule"))),
-    DEMO ? h("div", {class:"demo"}, "Demo mode: posts are saved in this browser only. Add your Supabase keys to go live.") : null];
+    DEMO ? h("div", {class:"demo"}, "Demo mode: posts are saved in this browser only. Add your Supabase keys to go live.") : null,
+    !canPost() ? h("div", {class:"demo"}, "A class leader has paused your posting. You can still read everything.") : null];
 }
 function setTab(t){
   S.tab=t; if (t==="chat"){ S.unread=0; S.stickBottom=true; }
@@ -539,22 +553,33 @@ function sectionCard(c, sec){
     h("h2", {}, h("span",{}, sec.icon), sec.label, h("span",{class:"count"}, notes.length || "")),
     h("p", {class:"hint"}, sec.hint),
     notes.length ? h("ul", {class:"notes"}, notes.map(noteItem)) : null,
-    h("form", {class:"add", onsubmit:e=>{ e.preventDefault(); postNote(c.id, sec.key, key); }},
+    canPost() ? h("form", {class:"add", onsubmit:e=>{ e.preventDefault(); postNote(c.id, sec.key, key); }},
       h("textarea", {rows:2, placeholder:sec.ph, "data-draft":key, "aria-label":sec.label, oninput:e=>S.drafts[key]=e.target.value}, S.drafts[key]||""),
-      h("button", {class:"btn"}, "Post")));
+      h("button", {class:"btn"}, "Post")) : null);
 }
 function noteItem(n){
   const canDel = n.author_id===S.me.user_id || S.me.is_leader;
-  return h("li", {class:"note"+(n.done?" done":"")},
-    h("div", {class:"meta"}, h("strong",{}, n.author_name), " · ", when(n.created_at), n.done ? h("span",{class:"pill"},"Discussed") : null),
+  return h("li", {class:"note"+(n.done?" done":"")+(n.hidden?" hidden-post":"")},
+    h("div", {class:"meta"}, h("strong",{}, n.author_name), " · ", when(n.created_at), n.done ? h("span",{class:"pill"},"Discussed") : null, hiddenTag(n)),
     h("div", {class:"body"}, n.body),
     h("div", {class:"row"}, reactBar("note", n.id, S.noteReacts),
-      canDel ? h("button", {class:"icon-btn", title:"Delete", "aria-label":"Delete", onclick:()=>deleteNote(n)}, "🗑") : null));
+      h("div", {class:"actions"},
+        hideBtn("note", n),
+        canDel ? h("button", {class:"icon-btn", title:"Delete", "aria-label":"Delete", onclick:()=>deleteNote(n)}, "🗑") : null)));
+}
+function hiddenTag(x){
+  if (!x.hidden) return null;
+  return h("span", {class:"pill gray"}, S.me.is_leader ? "Hidden" : "Hidden by a leader");
+}
+function hideBtn(type, x){
+  if (!S.me.is_leader) return null;
+  return h("button", {class:"linkish small", title: x.hidden ? "Show this to everyone again" : "Hide this from members",
+    onclick:()=>setHidden(type, x)}, x.hidden ? "Unhide" : "Hide");
 }
 function reactBar(type, id, list){
   return h("div", {class:"reacts"}, EMOJIS.map(e => {
     const rs = list.filter(r=>r.target_id===id && r.emoji===e), on = rs.some(r=>r.user_id===S.me.user_id);
-    return h("button", {class:"react"+(on?" on":"")+(rs.length?"":" zero"), "aria-pressed":String(on), "aria-label":`React ${e}`, onclick:()=>toggleReact(type,id,e)}, e, rs.length ? h("span",{}, rs.length) : null);
+    return h("button", {class:"react"+(on?" on":"")+(rs.length?"":" zero"), "aria-pressed":String(on), "aria-label":`React ${e}`, disabled:!canPost(), onclick:()=>toggleReact(type,id,e)}, e, rs.length ? h("span",{}, rs.length) : null);
   }));
 }
 
@@ -572,15 +597,16 @@ function chatView(){
 const shown = k => visibleSections().some(x=>x.key===k);
 function msgItem(m){
   const mine = m.author_id===S.me.user_id, parent = m.reply_to ? S.messages.find(x=>x.id===m.reply_to) : null;
-  return h("li", {class:"msg"+(mine?" mine":""), id:"m"+m.id},
-    h("div", {class:"meta"}, h("strong",{}, m.author_name), " · ", when(m.created_at)),
+  return h("li", {class:"msg"+(mine?" mine":"")+(m.hidden?" hidden-post":""), id:"m"+m.id},
+    h("div", {class:"meta"}, h("strong",{}, m.author_name), " · ", when(m.created_at), hiddenTag(m)),
     parent ? h("div", {class:"quote"}, h("strong",{}, parent.author_name+": "), clip(parent.body || "📷 Photo", 90)) : null,
     m.body ? h("div", {class:"body"}, m.body) : null,
     safeImg(m.photo_url) ? h("a", {href:m.photo_url, target:"_blank", rel:"noopener"}, h("img", {src:m.photo_url, alt:"Photo from "+m.author_name, loading:"lazy"})) : null,
     h("div", {class:"row"}, reactBar("message", m.id, S.msgReacts),
       h("div", {class:"actions"},
-        h("button", {class:"linkish small", onclick:()=>{ S.replyTo=m.id; render(); $("#composer textarea")?.focus(); }}, "Reply"),
-        m.body && shown("question") ? h("button", {class:"linkish small", title:"Add this to the Sunday questions", onclick:()=>saveToSunday(m)}, "⭐ Save to Sunday") : null,
+        canPost() ? h("button", {class:"linkish small", onclick:()=>{ S.replyTo=m.id; render(); $("#composer textarea")?.focus(); }}, "Reply") : null,
+        m.body && shown("question") && canPost() && !m.hidden ? h("button", {class:"linkish small", title:"Add this to the Sunday questions", onclick:()=>saveToSunday(m)}, "⭐ Save to Sunday") : null,
+        hideBtn("message", m),
         (mine || S.me.is_leader) ? h("button", {class:"icon-btn", title:"Delete", "aria-label":"Delete", onclick:()=>deleteMessage(m)}, "🗑") : null)));
 }
 function composer(){
@@ -603,7 +629,7 @@ function composer(){
 function sundayView(){
   const c = currentChapter(); if (!c) return noChapters();
   const score = n => S.noteReacts.filter(r=>r.target_id===n.id).length;
-  const by = s => S.notes.filter(n=>n.section===s);
+  const by = s => S.notes.filter(n=>n.section===s && !n.hidden);
   const shown = k => visibleSections().some(x=>x.key===k);
   const qs = by("question").sort((a,b)=>score(b)-score(a) || a.id-b.id);
   const block = (title, items, row, empty) => h("section", {class:"card"}, h("h2",{}, title),
@@ -796,6 +822,11 @@ function postNote(chapterId, section, key){
   const body = (S.drafts[key]||"").trim(); if (!body) return;
   run(async()=>{ await api.addNote({chapter_id:chapterId, section, body}); S.drafts[key]=""; }, loadNotes);
 }
+function setHidden(type, x){
+  const what = type==="note" ? "note" : "message";
+  if (!x.hidden && !confirm(`Hide this ${what} from ${x.author_name}? Members won't see it (${x.author_name} will see it marked hidden). You can unhide it later.`)) return;
+  run(()=>api.setHidden(type, x.id, !x.hidden), type==="note" ? loadNotes : loadMessages);
+}
 function deleteNote(n){ if (confirm("Delete this note?")) run(()=>api.deleteNote(n.id), loadNotes); }
 function markDone(n, done){ run(()=>api.updateNote(n.id, {done}), loadNotes); }
 function toggleReact(type, id, emoji){ run(()=>api.toggleReaction(type, id, emoji), type==="note" ? loadNotes : loadMessages); }
@@ -919,13 +950,14 @@ async function openMembers(){
     };
     dlg.replaceChildren(
       h("h2", {}, "👥 Class members"),
-      h("p", {class:"hint"}, `${active.length} member${active.length===1?"":"s"}, ${active.filter(m=>m.is_leader).length} leader${active.filter(m=>m.is_leader).length===1?"":"s"}. Someone who joined on more than one phone or computer is listed once for each.`),
+      h("p", {class:"hint"}, `${active.length} member${active.length===1?"":"s"}${active.some(m=>m.muted) ? `, ${active.filter(m=>m.muted).length} read-only` : ""}, ${active.filter(m=>m.is_leader).length} leader${active.filter(m=>m.is_leader).length===1?"":"s"}. Someone who joined on more than one phone or computer is listed once for each.`),
       h("ul", {class:"members"}, list.map(m => {
         const self = m.user_id===S.me.user_id, dup = !m.removed && counts[m.display_name.trim().toLowerCase()]>1;
         return h("li", {class:"member"+(m.removed?" removed":"")},
           h("div", {class:"mname"}, m.display_name, self ? h("span", {class:"meta"}, " (you)") : null,
             m.is_leader ? h("span", {class:"pill"}, "Leader") : null,
             m.removed ? h("span", {class:"pill gray"}, "Removed") : null,
+            !m.removed && m.muted ? h("span", {class:"pill gray"}, "Read-only") : null,
             dup ? h("span", {class:"pill gray", title:"Same name on another device"}, "2+ devices") : null),
           h("div", {class:"meta"}, `Joined ${shortDate(ymd(new Date(m.joined_at)))} · ${m.posts} post${m.posts==1?"":"s"} · last active ${when(m.last_active)}`),
           self ? null : h("div", {class:"mact"},
@@ -935,6 +967,9 @@ async function openMembers(){
                   m.is_leader
                     ? h("button", {class:"linkish small", onclick:()=>act(m, {leader:false}, `Remove leader role from ${m.display_name}?`)}, "Remove leader")
                     : h("button", {class:"linkish small", onclick:()=>act(m, {leader:true}, `Make ${m.display_name} a leader? They'll be able to plan the schedule, change settings, and delete any post.`)}, "Make leader"),
+                  m.muted
+                    ? h("button", {class:"linkish small", onclick:()=>act(m, {muted:false}, `Let ${m.display_name} post again?`)}, "Allow posting")
+                    : h("button", {class:"linkish small", onclick:()=>act(m, {muted:true}, `Pause posting for ${m.display_name}?\n\nThey can still read everything but can't post, chat, react, or share photos until you allow it again.${m.is_leader ? " This also removes their leader role." : ""}`)}, "Pause posting"),
                   h("button", {class:"linkish small danger", onclick:()=>act(m, {removed:true}, `Remove ${m.display_name} from the class?\n\nThey'll lose access on this device. Their past posts stay. To keep them from rejoining on another device, change the class passcode.`)}, "Remove"),
                 ]));
       })),
