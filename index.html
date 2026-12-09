@@ -139,6 +139,9 @@ dialog.settings{width:min(94vw,500px)}
 .member.removed .mname{color:var(--muted);text-decoration:line-through}
 .mname{font-weight:600}
 .mact{display:flex;gap:.3rem;flex-wrap:wrap;margin-top:.15rem}
+.version{text-align:center;font-size:.75rem;color:var(--muted);margin:1.5rem 0 0;opacity:.8}
+.version.left{text-align:left;margin:.8rem 0 0}
+body.present .version{display:none}
 .pill.gray{background:#eee8df;color:var(--muted)}
 .hidden-post{opacity:.55}
 .hidden-post .body{font-style:italic}
@@ -182,6 +185,11 @@ const CONFIG = {
   SUPABASE_ANON_KEY: "sb_publishable_5L7-3eWu_rR-imylHHPOug_6A-pD9-D",
 };
 /* ================================================================ */
+
+/* Build info: shown at the bottom of every page and in Settings */
+const APP_VERSION = "1.6";
+const APP_BUILD_DATE = "2026-12-09";
+const DB_VERSION_NEEDED = 6;      // the last upgrade-N.sql this page expects
 
 const DEMO = /YOUR-PROJECT-ID/.test(CONFIG.SUPABASE_URL);
 const SECTIONS = [
@@ -296,6 +304,7 @@ function supabaseApi(){
     memberList: async () => ok(await sb.rpc("member_list")),
     setMember: async (id, p) => ok(await sb.rpc("set_member", { p_user:id, p_leader:p.leader ?? null, p_removed:p.removed ?? null, p_muted:p.muted ?? null })),
     setHidden: async (type, id, hidden) => ok(await sb.rpc("set_hidden", { p_type:type, p_id:id, p_hidden:hidden })),
+    async dbVersion(){ const { data, error } = await sb.rpc("db_version"); return error ? null : data; },
     async groupmeConnected(){ const { data, error } = await sb.rpc("groupme_connected"); return error ? null : data; },
     deleteChapter: async id => ok(await sb.from("chapters").delete().eq("id", id)),
     notes: async cid => ok(await sb.from("notes").select("*").eq("chapter_id", cid).order("created_at")),
@@ -392,6 +401,7 @@ function demoApi(){
     options: async () => copy(db.options),
     async updateOptions(p){ Object.assign(db.options, p); emit("class_options"); },
     groupmeConnected: async () => true,
+    dbVersion: async () => DB_VERSION_NEEDED,
     async memberList(){
       db.members ||= [
         {user_id:"u1", display_name:"Linda R.", is_leader:false, removed:false, joined_at:new Date(Date.now()-9e8).toISOString(), posts:3, last_active:new Date(Date.now()-2e7).toISOString()},
@@ -498,7 +508,7 @@ function render(){
 
   if (S.tab==="chat" && !chatOn()) S.tab="study";
   const view = S.tab==="chat" ? chatView() : S.tab==="sunday" ? sundayView() : S.tab==="schedule" ? scheduleView() : studyView();
-  $("#app").replaceChildren(...[header(), h("main", {class:"tab-"+S.tab}, view), S.tab==="chat" && canPost() ? composer() : null].flat().filter(Boolean));
+  $("#app").replaceChildren(...[header(), h("main", {class:"tab-"+S.tab}, view, S.tab!=="chat" ? versionLine() : null), S.tab==="chat" && canPost() ? composer() : null].flat().filter(Boolean));
 
   if ($("#planForm")) updatePlanPreview();
   if (focusKey){ const el = document.querySelector(`[data-draft="${CSS.escape(focusKey)}"]`); if (el){ el.focus({preventScroll:true}); try{ el.setSelectionRange(...sel); }catch{} } }
@@ -506,6 +516,7 @@ function render(){
   else scrollTo(0, y);
 }
 
+const versionLine = () => h("p", {class:"version"}, `Version ${APP_VERSION} · ${APP_BUILD_DATE}`);
 function header(){
   const tab = (key, label, badge) => h("button", {class:"tab"+(S.tab===key?" active":""), onclick:()=>setTab(key)}, label, badge ? h("span",{class:"badge"}, badge) : null);
   return [
@@ -901,6 +912,7 @@ async function openSettings(){
       }},
       h("h2", {}, "⚙ Settings"),
       h("p", {class:"meta"}, `Signed in as ${S.me.display_name}${L ? " (leader)" : ""}`),
+      !L ? h("p", {class:"version left"}, `Site version ${APP_VERSION} (${APP_BUILD_DATE})`) : null,
       L && S.optionsMissing ? h("p", {class:"error"}, "To use class settings, run upgrade-3-settings.sql in Supabase first.") : null,
       L && !S.optionsMissing ? [
         h("table", {class:"opts"},
@@ -915,6 +927,7 @@ async function openSettings(){
               h("td", {}, h("input", {type:"checkbox", name:"gm_weekly", checked:o.notify_weekly!==false, "aria-label":"Post the weekly chapter to GroupMe"}))) : null)),
         h("p", {class:"hint", id:"gmStatus"}, "Checking GroupMe…"),
         h("button", {type:"button", class:"btn ghost wide", onclick:()=>{ close(); openMembers(); }}, "👥 Class members"),
+        h("p", {class:"version left", id:"dbStatus"}, `Site version ${APP_VERSION} (${APP_BUILD_DATE}) · checking database…`),
         h("p", {class:"hint"}, "Hiding a feature keeps everything already posted. Turn it back on anytime and it all comes back. Hidden features are never posted to GroupMe."),
       ] : null,
       h("div", {class:"dlg-actions"},
@@ -924,6 +937,13 @@ async function openSettings(){
         L && !S.optionsMissing ? h("button", {class:"btn"}, "Save") : null)));
   document.body.append(dlg); dlg.showModal();
   if (L && !S.optionsMissing){
+    api.dbVersion().then(v => {
+      const el = $("#dbStatus"); if (!el) return;
+      el.textContent = `Site version ${APP_VERSION} (${APP_BUILD_DATE}) · ` + (
+        v==null ? `database is older than upgrade 6. Run the upgrade files you're missing.` :
+        v < DB_VERSION_NEEDED ? `database is on upgrade ${v}; this site needs upgrade ${DB_VERSION_NEEDED}.` :
+        `database upgrade ${v} ✓`);
+    });
     const ok = await api.groupmeConnected(), el = $("#gmStatus");
     if (el) el.textContent = ok===true ? "✅ GroupMe bot is connected." : ok===false ? "⚠ The GroupMe bot isn't set up yet, so nothing will be posted. See “Connect GroupMe” in the README." : "";
   }
@@ -1005,7 +1025,8 @@ function renderJoin(error){
       field("Class passcode", "code", "password", {required:true, autocomplete:"off"}),
       h("details", {}, h("summary", {}, "I'm a class leader"), field("Leader code", "leader", "password", {autocomplete:"off"})),
       error ? h("p", {class:"error"}, error) : null,
-      h("div", {style:"margin-top:1.1rem"}, h("button", {class:"btn wide"}, "Join the class"))))));
+      h("div", {style:"margin-top:1.1rem"}, h("button", {class:"btn wide"}, "Join the class"))),
+    versionLine())));
 }
 
 let subscribed = false;
