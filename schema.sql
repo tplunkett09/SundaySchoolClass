@@ -20,7 +20,7 @@ create table public.settings (
 );
 
 insert into public.settings (class_passcode, leader_passcode)
-values ('CHANGE-ME-class-passcode', 'CHANGE-ME-leader-code');   -- <<< CHANGE THESE
+values ('vbcsundayschool', 'LetJesusLead26!');   -- <<< CHANGE THESE
 
 alter table public.settings enable row level security;   -- no policies = no access from the site
 
