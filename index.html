@@ -125,6 +125,14 @@ dialog label{display:block;font-weight:600;font-size:.9rem;margin:.7rem 0 .3rem}
 .dlg-actions{display:flex;justify-content:flex-end;gap:.5rem;margin-top:1.1rem}
 #toast{position:fixed;left:50%;bottom:6.5rem;transform:translateX(-50%);background:#2a2622;color:#fff;padding:.6rem 1rem;border-radius:10px;font-size:.9rem;opacity:0;pointer-events:none;transition:opacity .2s;z-index:50;max-width:90vw}
 #toast.show{opacity:1}
+/* settings */
+dialog.settings{width:min(94vw,500px)}
+.opts{width:100%;border-collapse:collapse;margin:.7rem 0 .4rem;font-size:.95rem}
+.opts th{font-size:.72rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:600;padding:.3rem;text-align:center}
+.opts th:first-child,.opts td:first-child{text-align:left}
+.opts td{padding:.55rem .3rem;border-top:1px solid var(--line);text-align:center}
+.opts input{width:1.3rem;height:1.3rem;accent-color:var(--accent)}
+.dlg-actions{align-items:center}
 /* schedule */
 .sched{list-style:none;margin:0;padding:0}
 .srow{display:flex;align-items:center;gap:.8rem;padding:.6rem 0;border-top:1px solid var(--line);flex-wrap:wrap}
@@ -270,6 +278,9 @@ function supabaseApi(){
     skips: async () => ok(await sb.from("skipped_sundays").select("*").order("day")),
     addSkip: async (day, note) => ok(await sb.from("skipped_sundays").insert({ day, note })),
     removeSkip: async day => ok(await sb.from("skipped_sundays").delete().eq("day", day)),
+    async options(){ const { data, error } = await sb.from("class_options").select("*").eq("id",1).maybeSingle(); return error ? null : data; },
+    updateOptions: async p => ok(await sb.from("class_options").update({ ...p, updated_at:new Date().toISOString() }).eq("id",1)),
+    async groupmeConnected(){ const { data, error } = await sb.rpc("groupme_connected"); return error ? null : data; },
     deleteChapter: async id => ok(await sb.from("chapters").delete().eq("id", id)),
     notes: async cid => ok(await sb.from("notes").select("*").eq("chapter_id", cid).order("created_at")),
     addNote: async n => ok(await sb.from("notes").insert(n)),
@@ -291,7 +302,7 @@ function supabaseApi(){
     },
     subscribe(cb){
       const ch = sb.channel("class-live");
-      for (const t of ["chapters","notes","messages","reactions","skipped_sundays"])
+      for (const t of ["chapters","notes","messages","reactions","skipped_sundays","class_options"])
         ch.on("postgres_changes", { event:"*", schema:"public", table:t }, p => cb(t, p));
       ch.subscribe();
     },
@@ -302,6 +313,7 @@ function demoApi(){
   const KEY = "sunday-school-demo-v2";
   let db; try{ db = JSON.parse(localStorage.getItem(KEY)); }catch{}
   if (!db) db = seed();
+  db.options ||= { hidden_sections:[], chat_enabled:true, notify_sections:["question","prayer","stood_out","crossref"], notify_chat:false };
   const listeners = [];
   const save = () => { try{ localStorage.setItem(KEY, JSON.stringify(db)); }catch{} };
   const emit = (t, p) => { save(); listeners.forEach(cb => cb(t, p)); };
@@ -361,6 +373,9 @@ function demoApi(){
     skips: async () => copy([...db.skips].sort((a,b)=>a.day.localeCompare(b.day))),
     async addSkip(day, note){ db.skips.push({day, note}); emit("skipped_sundays"); },
     async removeSkip(day){ db.skips=db.skips.filter(s=>s.day!==day); emit("skipped_sundays"); },
+    options: async () => copy(db.options),
+    async updateOptions(p){ Object.assign(db.options, p); emit("class_options"); },
+    groupmeConnected: async () => true,
     async deleteChapter(id){ db.chapters=db.chapters.filter(c=>c.id!==id); db.notes=db.notes.filter(n=>n.chapter_id!==id); emit("chapters"); },
     notes: async cid => copy(db.notes.filter(n=>n.chapter_id===cid)),
     async addNote(n){ db.notes.push({id:nid(), done:false, ...n, author_id:me().user_id, author_name:me().display_name, created_at:now()}); emit("notes"); },
@@ -386,7 +401,8 @@ function demoApi(){
 let api;
 const S = {
   me:null, tab:(["study","chat","sunday","schedule"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "study"),
-  skips:[], showPast:false, plan:{ book:"James", from:1, to:5, start:null },
+  skips:[], showPast:false, optionsMissing:false,
+  options:{ hidden_sections:[], chat_enabled:true, notify_sections:["question","prayer","stood_out","crossref"], notify_chat:false }, plan:{ book:"James", from:1, to:5, start:null },
   chapters:[], chapterId:null, notes:[], noteReacts:[], messages:[], msgReacts:[],
   drafts:{}, replyTo:null, pendingPhoto:null, sending:false, unread:0, stickBottom:true, present:false, joinName:"",
 };
@@ -394,6 +410,9 @@ const currentChapter = () => S.chapters.find(c=>c.id===S.chapterId) || null;
 const skipSet = () => new Set(S.skips.map(x=>x.day));
 const orderKey = (a,b) => (a.week_of||"9999").localeCompare(b.week_of||"9999") || (a.chapter_num||0)-(b.chapter_num||0) || a.id-b.id;
 async function loadSkips(){ S.skips = await api.skips(); }
+async function loadOptions(){ const o = await api.options(); if (o){ S.options=o; S.optionsMissing=false; } else S.optionsMissing=true; }
+const visibleSections = () => SECTIONS.filter(x=>!(S.options.hidden_sections||[]).includes(x.key));
+const chatOn = () => S.options.chat_enabled !== false;
 
 async function loadChapters(){
   S.chapters = await api.chapters();
@@ -421,6 +440,7 @@ function onChange(table, payload){
 async function flush(){
   const t = new Set(pending); pending.clear();
   try{
+    if (t.has("class_options")) await loadOptions();
     if (t.has("skipped_sundays")) await loadSkips();
     if (t.has("chapters")) await loadChapters();
     if (t.has("chapters") || t.has("notes") || t.has("reactions")) await loadNotes();
@@ -437,6 +457,7 @@ function render(){
   const sel = focusKey ? [a.selectionStart, a.selectionEnd] : null;
   const y = scrollY, nearBottom = innerHeight + scrollY >= document.body.scrollHeight - 120;
 
+  if (S.tab==="chat" && !chatOn()) S.tab="study";
   const view = S.tab==="chat" ? chatView() : S.tab==="sunday" ? sundayView() : S.tab==="schedule" ? scheduleView() : studyView();
   $("#app").replaceChildren(...[header(), h("main", {class:"tab-"+S.tab}, view), S.tab==="chat" ? composer() : null].flat().filter(Boolean));
 
@@ -452,8 +473,8 @@ function header(){
     h("header", {class:"top"},
       h("div", {class:"bar"},
         h("div", {class:"brand"}, h("span",{},"📖"), CONFIG.CLASS_NAME),
-        h("button", {class:"who", onclick:signOut, title:"Switch name or sign out"}, S.me.display_name + (S.me.is_leader ? " · Leader" : ""))),
-      h("nav", {class:"tabs"}, tab("study","Study"), tab("chat","Chat", S.unread), tab("sunday","Sunday"), tab("schedule","Schedule"))),
+        h("button", {class:"who", onclick:openSettings, title:"Settings and sign out"}, "⚙ " + S.me.display_name + (S.me.is_leader ? " · Leader" : ""))),
+      h("nav", {class:"tabs"}, tab("study","Study"), chatOn() ? tab("chat","Chat", S.unread) : null, tab("sunday","Sunday"), tab("schedule","Schedule"))),
     DEMO ? h("div", {class:"demo"}, "Demo mode: posts are saved in this browser only. Add your Supabase keys to go live.") : null];
 }
 function setTab(t){
@@ -483,7 +504,7 @@ function studyView(){
       h("div", {class:"eyebrow"}, c.week_of ? "For " + fmtWeek(c.week_of) : "This week"),
       h("h1", {}, c.reference), c.theme ? h("p", {class:"theme"}, c.theme) : null,
       S.me.is_leader ? h("button", {class:"linkish danger small", onclick:()=>deleteChapter(c)}, "Delete chapter") : null),
-    SECTIONS.map(sec => sectionCard(c, sec)),
+    visibleSections().map(sec => sectionCard(c, sec)),
   ];
 }
 function sectionCard(c, sec){
@@ -522,6 +543,7 @@ function chatView(){
   }
   return h("ul", {class:"chat"}, items);
 }
+const shown = k => visibleSections().some(x=>x.key===k);
 function msgItem(m){
   const mine = m.author_id===S.me.user_id, parent = m.reply_to ? S.messages.find(x=>x.id===m.reply_to) : null;
   return h("li", {class:"msg"+(mine?" mine":""), id:"m"+m.id},
@@ -532,7 +554,7 @@ function msgItem(m){
     h("div", {class:"row"}, reactBar("message", m.id, S.msgReacts),
       h("div", {class:"actions"},
         h("button", {class:"linkish small", onclick:()=>{ S.replyTo=m.id; render(); $("#composer textarea")?.focus(); }}, "Reply"),
-        m.body ? h("button", {class:"linkish small", title:"Add this to the Sunday questions", onclick:()=>saveToSunday(m)}, "⭐ Save to Sunday") : null,
+        m.body && shown("question") ? h("button", {class:"linkish small", title:"Add this to the Sunday questions", onclick:()=>saveToSunday(m)}, "⭐ Save to Sunday") : null,
         (mine || S.me.is_leader) ? h("button", {class:"icon-btn", title:"Delete", "aria-label":"Delete", onclick:()=>deleteMessage(m)}, "🗑") : null)));
 }
 function composer(){
@@ -556,6 +578,7 @@ function sundayView(){
   const c = currentChapter(); if (!c) return noChapters();
   const score = n => S.noteReacts.filter(r=>r.target_id===n.id).length;
   const by = s => S.notes.filter(n=>n.section===s);
+  const shown = k => visibleSections().some(x=>x.key===k);
   const qs = by("question").sort((a,b)=>score(b)-score(a) || a.id-b.id);
   const block = (title, items, row, empty) => h("section", {class:"card"}, h("h2",{}, title),
     items.length ? h("ul", {class:"plain"}, items.map(row)) : h("p", {class:"hint"}, empty));
@@ -565,16 +588,16 @@ function sundayView(){
     h("div", {class:"sunday-head"},
       h("div", {}, h("div",{class:"eyebrow"}, c.week_of ? fmtWeek(c.week_of) : "Sunday"), h("h1",{}, c.reference), c.theme ? h("p",{class:"theme"}, c.theme) : null),
       h("button", {class:"btn ghost", onclick:togglePresent}, S.present ? "Exit presentation" : "📺 Present on a TV")),
-    block("❓ Questions to discuss", qs, (n,i) => h("li", {class:"q"+(n.done?" done":"")},
+    !shown("question") ? null : block("❓ Questions to discuss", qs, (n,i) => h("li", {class:"q"+(n.done?" done":"")},
       S.me.is_leader
         ? h("input", {type:"checkbox", checked:!!n.done, "aria-label":"Mark discussed", onchange:e=>markDone(n, e.target.checked)})
         : h("span", {class:"num"}, i+1),
       h("div", {}, h("div",{class:"body"}, n.body),
         h("div", {class:"meta"}, "— ", n.author_name, score(n) ? `  ·  ${score(n)} reaction${score(n)>1?"s":""}` : ""))),
       "No questions yet. Add some on the Study tab, or ⭐ save them from Chat."),
-    block("📖 What stood out", by("stood_out"), simple, "Nothing posted yet."),
-    block("🔎 Cross-references", by("crossref"), simple, "Nothing posted yet."),
-    block("🙏 Prayer requests", by("prayer"), simple, "No prayer requests yet."),
+    shown("stood_out") ? block("📖 What stood out", by("stood_out"), simple, "Nothing posted yet.") : null,
+    shown("crossref") ? block("🔎 Cross-references", by("crossref"), simple, "Nothing posted yet.") : null,
+    shown("prayer") ? block("🙏 Prayer requests", by("prayer"), simple, "No prayer requests yet.") : null,
   ];
 }
 function togglePresent(){
@@ -799,6 +822,49 @@ function deleteChapter(c){
   if (!confirm(`Delete ${c.reference} and all of its notes? This can't be undone.`)) return;
   run(async()=>{ await api.deleteChapter(c.id); S.chapterId=null; await loadChapters(); }, loadNotes);
 }
+async function openSettings(){
+  const L = S.me.is_leader, o = S.options;
+  const rows = [...SECTIONS.map(x=>({key:x.key, label:x.icon+" "+x.label})), {key:"chat", label:"💬 Chat"}];
+  const isShown = k => k==="chat" ? o.chat_enabled!==false : !(o.hidden_sections||[]).includes(k);
+  const isSent  = k => k==="chat" ? !!o.notify_chat : (o.notify_sections||[]).includes(k);
+  const close = () => { dlg.close(); dlg.remove(); };
+  const dlg = h("dialog", {class:"settings"},
+    h("form", {onsubmit:async e=>{
+        e.preventDefault();
+        const f = e.target.elements;
+        const patch = {
+          hidden_sections: SECTIONS.filter(x=>!f["show_"+x.key].checked).map(x=>x.key),
+          chat_enabled: f.show_chat.checked,
+          notify_sections: SECTIONS.filter(x=>f["gm_"+x.key].checked).map(x=>x.key),
+          notify_chat: f.gm_chat.checked,
+        };
+        try{ await api.updateOptions(patch); close(); await loadOptions(); render(); toast("Settings saved"); }
+        catch(err){ toast(err.message); }
+      }},
+      h("h2", {}, "⚙ Settings"),
+      h("p", {class:"meta"}, `Signed in as ${S.me.display_name}${L ? " (leader)" : ""}`),
+      L && S.optionsMissing ? h("p", {class:"error"}, "To use class settings, run upgrade-3-settings.sql in Supabase first.") : null,
+      L && !S.optionsMissing ? [
+        h("table", {class:"opts"},
+          h("thead", {}, h("tr", {}, h("th", {}, "Feature"), h("th", {}, "Show on site"), h("th", {}, "Post to GroupMe"))),
+          h("tbody", {}, rows.map(r => h("tr", {},
+            h("td", {}, r.label),
+            h("td", {}, h("input", {type:"checkbox", name:"show_"+r.key, checked:isShown(r.key), "aria-label":"Show "+r.label})),
+            h("td", {}, h("input", {type:"checkbox", name:"gm_"+r.key, checked:isSent(r.key), "aria-label":"Post "+r.label+" to GroupMe"})))))),
+        h("p", {class:"hint", id:"gmStatus"}, "Checking GroupMe…"),
+        h("p", {class:"hint"}, "Hiding a feature keeps everything already posted. Turn it back on anytime and it all comes back. Hidden features are never posted to GroupMe."),
+      ] : null,
+      h("div", {class:"dlg-actions"},
+        h("button", {type:"button", class:"linkish danger", onclick:signOut}, "Sign out"),
+        h("span", {style:"flex:1"}),
+        h("button", {type:"button", class:"btn ghost", onclick:close}, L && !S.optionsMissing ? "Cancel" : "Close"),
+        L && !S.optionsMissing ? h("button", {class:"btn"}, "Save") : null)));
+  document.body.append(dlg); dlg.showModal();
+  if (L && !S.optionsMissing){
+    const ok = await api.groupmeConnected(), el = $("#gmStatus");
+    if (el) el.textContent = ok===true ? "✅ GroupMe bot is connected." : ok===false ? "⚠ The GroupMe bot isn't set up yet, so nothing will be posted. See “Connect GroupMe” in the README." : "";
+  }
+}
 async function signOut(){
   if (!confirm("Sign out? You can join again with the class passcode.")) return;
   await api.leave(); location.reload();
@@ -833,7 +899,7 @@ function renderJoin(error){
 let subscribed = false;
 async function start(){
   if (!subscribed){ api.subscribe(onChange); subscribed = true; }
-  await Promise.all([loadChapters(), loadSkips()]);
+  await Promise.all([loadChapters(), loadSkips(), loadOptions()]);
   await Promise.all([loadNotes(), loadMessages()]);
   render();
 }
