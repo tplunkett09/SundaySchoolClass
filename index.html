@@ -160,6 +160,8 @@ body.present .version{display:none}
 body.present .verse{font-size:1rem}
 .leader-card{background:#f4f1fa;border-color:#ddd5ec}
 .leader-card h2{color:#4b3d73}
+.invite-note{background:#e2f1e7;color:#1d6b3b;border-radius:10px;padding:.6rem .8rem;font-weight:600;text-align:center}
+.qr-dlg .dlg-actions{flex-wrap:wrap}
 .pill.gold{background:#fbefd2;color:#7a5600}
 .readrow{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.8rem 0 .4rem}
 .readrow a.btn{text-decoration:none}
@@ -249,11 +251,19 @@ const CONFIG = {
 /* ================================================================ */
 
 /* Build info: shown at the bottom of every page and in Settings */
-const APP_VERSION = "2.1";
+const APP_VERSION = "2.2";
 const APP_BUILD_DATE = "2026-12-09";
-const DB_VERSION_NEEDED = 9;      // the last upgrade-N.sql this page expects
+const DB_VERSION_NEEDED = 10;      // the last upgrade-N.sql this page expects
 
 const DEMO = /YOUR-PROJECT-ID/.test(CONFIG.SUPABASE_URL);
+
+/* Invite links look like  .../#join=PASSCODE  (the part after # is never sent to any server) */
+const INVITE = (() => {
+  const m = /^#join=(.+)$/.exec(location.hash);
+  if (!m) return null;
+  history.replaceState(null, "", location.pathname + location.search);   // don't leave the passcode in the address bar
+  try{ return decodeURIComponent(m[1]); }catch{ return null; }
+})();
 const SECTIONS = [
   { key:"stood_out", icon:"📖", label:"What stood out", hint:"A verse or idea that caught your attention this week.", ph:"e.g. Verse 5 really spoke to me because…" },
   { key:"question",  icon:"❓", label:"Questions for Sunday", hint:"Something you'd like the class to talk about.", ph:"Ask a question for Sunday…" },
@@ -469,6 +479,7 @@ function supabaseApi(){
     addLeaderNote: async (chapter_id, body) => ok(await sb.from("leader_notes").insert({ chapter_id, body })),
     updateLeaderNote: async (id, body) => ok(await sb.from("leader_notes").update({ body }).eq("id", id)),
     deleteLeaderNote: async id => ok(await sb.from("leader_notes").delete().eq("id", id)),
+    invitePasscode: async () => ok(await sb.rpc("invite_passcode")),
     async dbVersion(){ const { data, error } = await sb.rpc("db_version"); return error ? null : data; },
     async groupmeConnected(){ const { data, error } = await sb.rpc("groupme_connected"); return error ? null : data; },
     deleteChapter: async id => ok(await sb.from("chapters").delete().eq("id", id)),
@@ -571,6 +582,7 @@ function demoApi(){
     async updateOptions(p){ Object.assign(db.options, p); emit("class_options"); },
     groupmeConnected: async () => true,
     dbVersion: async () => DB_VERSION_NEEDED,
+    async invitePasscode(){ if (!me().is_leader) throw new Error("Only leaders can create invite links"); return "demo"; },
     async leaderNotes(cid){ if (!me().is_leader) return []; return copy((db.leaderNotes||=[]).filter(n=>n.chapter_id===cid)); },
     async addLeaderNote(chapter_id, body){ (db.leaderNotes||=[]).push({id:nid(), chapter_id, body, author_id:me().user_id, author_name:me().display_name, created_at:now()}); emit("leader_notes"); },
     async updateLeaderNote(id, body){ const n=(db.leaderNotes||[]).find(x=>x.id===id); if (n){ n.body=body; n.edited_at=now(); } emit("leader_notes"); },
@@ -1292,16 +1304,27 @@ window.addEventListener("afterprint", ()=>document.body.classList.remove("printi
 
 /* ---- invite QR code ---- */
 function siteUrl(){ return location.origin + location.pathname.replace(/index\.html$/, ""); }
-async function openQr(){
+async function openQr(withCode){
   try{ if (!window.qrcode) await loadScript("qrcode.js"); }catch{ return toast("Couldn't load the QR code tool. Make sure qrcode.js was uploaded with the site."); }
-  const q = qrcode(0, "M"); q.addData(siteUrl()); q.make();
+  let code = null;
+  if (S.me.is_leader && withCode !== false){
+    try{ code = await api.invitePasscode(); }catch(e){ if (withCode) return toast(/invite_passcode/.test(e.message) ? "Run upgrade-10-invite-link.sql in Supabase to make invite codes with the passcode." : e.message); }
+  }
+  const link = code ? `${siteUrl()}#join=${encodeURIComponent(code)}` : siteUrl();
+  const q = qrcode(0, "M"); q.addData(link); q.make();
   const svg = () => { const d=document.createElement("div"); d.innerHTML = q.createSvgTag({cellSize:8, margin:2, scalable:true}); return d.firstElementChild; };
+  const reopen = w => { dlg.close(); dlg.remove(); openQr(w); };
   const dlg = h("dialog", {class:"qr-dlg"},
     h("h2", {}, "📱 Invite someone"),
-    h("p", {class:"hint"}, "Have them point their phone camera at this code to open the class site. They'll still need the class passcode to join."),
+    h("p", {class:"hint"}, code
+      ? "Have them point their phone camera at this code. It includes the class passcode, so they only type their name."
+      : "Have them point their phone camera at this code to open the class site. They'll still need the class passcode to join."),
+    S.me.is_leader ? h("label", {class:"check"},
+      h("input", {type:"checkbox", checked:!!code, onchange:e=>reopen(e.target.checked)}), " Include the class passcode (join with just a name)") : null,
     h("div", {class:"qr-box"}, svg()),
-    h("p", {class:"qr-url"}, siteUrl()),
+    code ? h("p", {class:"hint"}, "⚠ Anyone who scans or is sent this can join. To cancel old invites, change the class passcode in Supabase.") : h("p", {class:"qr-url"}, siteUrl()),
     h("div", {class:"dlg-actions"},
+      h("button", {class:"btn ghost", onclick:async()=>{ try{ await navigator.clipboard.writeText(link); toast("Invite link copied. Paste it into a text or GroupMe."); }catch{ prompt("Copy this invite link:", link); } }}, "🔗 Copy link"),
       h("button", {class:"btn ghost", onclick:()=>{ dlg.close(); dlg.remove(); }}, "Close"),
       h("button", {class:"btn", onclick:()=>{ dlg.close(); dlg.remove();
         $("#print").replaceChildren(
@@ -1309,8 +1332,8 @@ async function openQr(){
             h("h1", {}, CONFIG.CLASS_NAME),
             h("p", {class:"p-sub"}, "Weekly notes, questions, prayer requests and chat"),
             h("div", {class:"qr-print"}, svg()),
-            h("p", {}, "Scan with your phone's camera to open the class site."),
-            h("p", {}, "Ask a class leader for the passcode."),
+            h("p", {}, code ? "Scan with your phone's camera, enter your name, and you're in!" : "Scan with your phone's camera to open the class site."),
+            code ? null : h("p", {}, "Ask a class leader for the passcode."),
             h("p", {class:"qr-url"}, siteUrl())));
         document.body.classList.add("printing"); setTimeout(()=>window.print(), 50); }}, "🖨 Print")));
   document.body.append(dlg); dlg.showModal();
@@ -1513,13 +1536,16 @@ async function signOut(){
 /* ================================================================
    JOIN SCREEN + STARTUP
    ================================================================ */
+let inviteActive = !!INVITE;
 function renderJoin(error){
   const field = (label, name, type, extra={}) => [h("label", {for:"j"+name}, label), h("input", {id:"j"+name, name, type, ...extra})];
+  if (error && inviteActive && /passcode/i.test(error)){ inviteActive = false; error = "This invite link is out of date (the passcode changed). Enter the class passcode, or ask a leader for a new invite."; }
   $("#app").replaceChildren(h("div", {class:"join"}, h("div", {class:"card"},
     h("div", {class:"logo-big"}, "📖"),
     h("h1", {}, CONFIG.CLASS_NAME),
     h("p", {class:"hint center"}, "Weekly notes, questions, prayer requests and chat for our class."),
-    DEMO ? h("p", {class:"demo"}, "Demo mode: the class passcode is “demo” and the leader code is “leader”.") : null,
+    inviteActive ? h("p", {class:"invite-note"}, "🎉 You've been invited! Just enter your name to join.")
+      : DEMO ? h("p", {class:"demo"}, "Demo mode: the class passcode is “demo” and the leader code is “leader”.") : null,
     h("form", {onsubmit:async e=>{
         e.preventDefault();
         const f = new FormData(e.target), name = f.get("name").trim();
@@ -1530,7 +1556,10 @@ function renderJoin(error){
         catch(err){ renderJoin(err.message); }
       }},
       field("Your name (as the class knows you)", "name", "text", {required:true, maxlength:40, autocomplete:"name", value:S.joinName, placeholder:"e.g. Linda R."}),
-      field("Class passcode", "code", "password", {required:true, autocomplete:"off"}),
+      inviteActive
+        ? [h("input", {type:"hidden", name:"code", value:INVITE}),
+           h("p", {class:"hint", style:"margin-top:.6rem"}, h("button", {type:"button", class:"linkish small", onclick:()=>{ inviteActive=false; renderJoin(); }}, "Enter a passcode instead"))]
+        : field("Class passcode", "code", "password", {required:true, autocomplete:"off"}),
       h("details", {}, h("summary", {}, "I'm a class leader"), field("Leader code", "leader", "password", {autocomplete:"off"})),
       error ? h("p", {class:"error"}, error) : null,
       h("div", {style:"margin-top:1.1rem"}, h("button", {class:"btn wide"}, "Join the class"))),
