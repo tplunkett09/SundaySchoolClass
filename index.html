@@ -133,6 +133,14 @@ dialog.settings{width:min(94vw,500px)}
 .opts td{padding:.55rem .3rem;border-top:1px solid var(--line);text-align:center}
 .opts input{width:1.3rem;height:1.3rem;accent-color:var(--accent)}
 .dlg-actions{align-items:center}
+.members{list-style:none;margin:.4rem 0 0;padding:0;max-height:60vh;overflow:auto}
+.member{padding:.6rem 0;border-top:1px solid var(--line)}
+.member:first-child{border-top:0}
+.member.removed .mname{color:var(--muted);text-decoration:line-through}
+.mname{font-weight:600}
+.mact{display:flex;gap:.3rem;flex-wrap:wrap;margin-top:.15rem}
+.pill.gray{background:#eee8df;color:var(--muted)}
+.btn.ghost.wide{margin-top:.4rem}
 /* schedule */
 .sched{list-style:none;margin:0;padding:0}
 .srow{display:flex;align-items:center;gap:.8rem;padding:.6rem 0;border-top:1px solid var(--line);flex-wrap:wrap}
@@ -282,6 +290,8 @@ function supabaseApi(){
     removeSkip: async day => ok(await sb.from("skipped_sundays").delete().eq("day", day)),
     async options(){ const { data, error } = await sb.from("class_options").select("*").eq("id",1).maybeSingle(); return error ? null : data; },
     updateOptions: async p => ok(await sb.from("class_options").update({ ...p, updated_at:new Date().toISOString() }).eq("id",1)),
+    memberList: async () => ok(await sb.rpc("member_list")),
+    setMember: async (id, p) => ok(await sb.rpc("set_member", { p_user:id, p_leader:p.leader ?? null, p_removed:p.removed ?? null })),
     async groupmeConnected(){ const { data, error } = await sb.rpc("groupme_connected"); return error ? null : data; },
     deleteChapter: async id => ok(await sb.from("chapters").delete().eq("id", id)),
     notes: async cid => ok(await sb.from("notes").select("*").eq("chapter_id", cid).order("created_at")),
@@ -378,6 +388,20 @@ function demoApi(){
     options: async () => copy(db.options),
     async updateOptions(p){ Object.assign(db.options, p); emit("class_options"); },
     groupmeConnected: async () => true,
+    async memberList(){
+      db.members ||= [
+        {user_id:"u1", display_name:"Linda R.", is_leader:false, removed:false, joined_at:new Date(Date.now()-9e8).toISOString(), posts:3, last_active:new Date(Date.now()-2e7).toISOString()},
+        {user_id:"u2", display_name:"Tom B.", is_leader:false, removed:false, joined_at:new Date(Date.now()-8e8).toISOString(), posts:3, last_active:new Date(Date.now()-9e7).toISOString()},
+        {user_id:"u3", display_name:"Mark S.", is_leader:false, removed:false, joined_at:new Date(Date.now()-7e8).toISOString(), posts:2, last_active:new Date(Date.now()-1e7).toISOString()},
+      ];
+      const meRow = {user_id:"me", display_name:me().display_name, is_leader:me().is_leader, removed:false, joined_at:new Date().toISOString(), posts:0, last_active:new Date().toISOString()};
+      return copy([meRow, ...db.members].sort((a,b)=>(a.removed-b.removed) || a.display_name.localeCompare(b.display_name)));
+    },
+    async setMember(id, p){
+      if (id==="me" && (p.removed || p.leader===false)) throw new Error("You can't remove yourself or your own leader role. Ask another leader.");
+      const m = db.members.find(x=>x.user_id===id); if (!m) return;
+      if (p.leader!=null) m.is_leader=p.leader; if (p.removed!=null) m.removed=p.removed; if (m.removed) m.is_leader=false; save();
+    },
     async deleteChapter(id){ db.chapters=db.chapters.filter(c=>c.id!==id); db.notes=db.notes.filter(n=>n.chapter_id!==id); emit("chapters"); },
     notes: async cid => copy(db.notes.filter(n=>n.chapter_id===cid)),
     async addNote(n){ db.notes.push({id:nid(), done:false, ...n, author_id:me().user_id, author_name:me().display_name, created_at:now()}); emit("notes"); },
@@ -859,6 +883,7 @@ async function openSettings(){
               h("td", {class:"meta"}, "—"),
               h("td", {}, h("input", {type:"checkbox", name:"gm_weekly", checked:o.notify_weekly!==false, "aria-label":"Post the weekly chapter to GroupMe"}))) : null)),
         h("p", {class:"hint", id:"gmStatus"}, "Checking GroupMe…"),
+        h("button", {type:"button", class:"btn ghost wide", onclick:()=>{ close(); openMembers(); }}, "👥 Class members"),
         h("p", {class:"hint"}, "Hiding a feature keeps everything already posted. Turn it back on anytime and it all comes back. Hidden features are never posted to GroupMe."),
       ] : null,
       h("div", {class:"dlg-actions"},
@@ -871,6 +896,51 @@ async function openSettings(){
     const ok = await api.groupmeConnected(), el = $("#gmStatus");
     if (el) el.textContent = ok===true ? "✅ GroupMe bot is connected." : ok===false ? "⚠ The GroupMe bot isn't set up yet, so nothing will be posted. See “Connect GroupMe” in the README." : "";
   }
+}
+async function openMembers(){
+  const dlg = h("dialog", {class:"settings"});
+  const close = () => { dlg.close(); dlg.remove(); };
+  document.body.append(dlg); dlg.showModal();
+  async function draw(){
+    dlg.replaceChildren(h("h2", {}, "👥 Class members"), h("p", {class:"hint"}, "Loading…"));
+    let list;
+    try{ list = await api.memberList(); }
+    catch(e){
+      dlg.replaceChildren(h("h2", {}, "👥 Class members"),
+        h("p", {class:"error"}, /member_list/.test(e.message) ? "To see members, run upgrade-5-members.sql in Supabase first." : e.message),
+        h("div", {class:"dlg-actions"}, h("button", {class:"btn ghost", onclick:close}, "Close")));
+      return;
+    }
+    const active = list.filter(m=>!m.removed), counts = {};
+    active.forEach(m=>{ const k=m.display_name.trim().toLowerCase(); counts[k]=(counts[k]||0)+1; });
+    const act = async (m, p, question) => {
+      if (question && !confirm(question)) return;
+      try{ await api.setMember(m.user_id, p); await draw(); }catch(e){ toast(e.message); }
+    };
+    dlg.replaceChildren(
+      h("h2", {}, "👥 Class members"),
+      h("p", {class:"hint"}, `${active.length} member${active.length===1?"":"s"}, ${active.filter(m=>m.is_leader).length} leader${active.filter(m=>m.is_leader).length===1?"":"s"}. Someone who joined on more than one phone or computer is listed once for each.`),
+      h("ul", {class:"members"}, list.map(m => {
+        const self = m.user_id===S.me.user_id, dup = !m.removed && counts[m.display_name.trim().toLowerCase()]>1;
+        return h("li", {class:"member"+(m.removed?" removed":"")},
+          h("div", {class:"mname"}, m.display_name, self ? h("span", {class:"meta"}, " (you)") : null,
+            m.is_leader ? h("span", {class:"pill"}, "Leader") : null,
+            m.removed ? h("span", {class:"pill gray"}, "Removed") : null,
+            dup ? h("span", {class:"pill gray", title:"Same name on another device"}, "2+ devices") : null),
+          h("div", {class:"meta"}, `Joined ${shortDate(ymd(new Date(m.joined_at)))} · ${m.posts} post${m.posts==1?"":"s"} · last active ${when(m.last_active)}`),
+          self ? null : h("div", {class:"mact"},
+            m.removed
+              ? h("button", {class:"linkish small", onclick:()=>act(m, {removed:false}, `Let ${m.display_name} back into the class on this device?`)}, "Restore")
+              : [
+                  m.is_leader
+                    ? h("button", {class:"linkish small", onclick:()=>act(m, {leader:false}, `Remove leader role from ${m.display_name}?`)}, "Remove leader")
+                    : h("button", {class:"linkish small", onclick:()=>act(m, {leader:true}, `Make ${m.display_name} a leader? They'll be able to plan the schedule, change settings, and delete any post.`)}, "Make leader"),
+                  h("button", {class:"linkish small danger", onclick:()=>act(m, {removed:true}, `Remove ${m.display_name} from the class?\n\nThey'll lose access on this device. Their past posts stay. To keep them from rejoining on another device, change the class passcode.`)}, "Remove"),
+                ]));
+      })),
+      h("div", {class:"dlg-actions"}, h("button", {class:"btn ghost", onclick:close}, "Close")));
+  }
+  draw();
 }
 async function signOut(){
   if (!confirm("Sign out? You can join again with the class passcode.")) return;
