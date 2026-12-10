@@ -56,7 +56,7 @@ main.tab-chat{padding-bottom:9rem}
 .linkish.danger{color:var(--danger)}
 .icon-btn{background:none;border:0;padding:.25rem .4rem;font-size:1rem;opacity:.65}
 .icon-btn:hover{opacity:1}
-textarea,input[type=text],input[type=password],input[type=date],select{width:100%;border:1px solid var(--line);background:#fff;border-radius:10px;padding:.6rem .7rem}
+textarea,input[type=text],input[type=password],input[type=date],input[type=number],select{width:100%;border:1px solid var(--line);background:#fff;border-radius:10px;padding:.6rem .7rem}
 textarea{resize:vertical;min-height:2.8rem}
 textarea:focus,input:focus,select:focus{outline:2px solid var(--accent);outline-offset:-1px;border-color:transparent}
 .picker{display:flex;gap:.6rem;align-items:center;margin-bottom:.4rem}
@@ -184,6 +184,11 @@ dialog{max-height:calc(100dvh - 2rem);overflow:auto}
 @media (max-width:760px){ .push-card{margin:.8rem 1rem 0} }
 .push-card-text{flex:1 1 16rem;font-size:.92rem}
 .push-card-btns{display:flex;gap:.4rem;align-items:center;flex-wrap:wrap}
+.modes{margin:.8rem 0 .2rem}
+.field-label{font-weight:600;font-size:.9rem;margin-bottom:.2rem}
+label.check.mode{font-weight:400}
+.preview div{margin:.15rem 0}
+.resume{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:.4rem}
 .pill.gold{background:#fbefd2;color:#7a5600}
 .readrow{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.8rem 0 .4rem}
 .readrow a.btn{text-decoration:none}
@@ -273,7 +278,7 @@ const CONFIG = {
 /* ================================================================ */
 
 /* Build info: shown at the bottom of every page and in Settings */
-const APP_VERSION = "2.9";
+const APP_VERSION = "3.1";
 const APP_BUILD_DATE = "2026-12-09";
 const DB_VERSION_NEEDED = 14;      // the last upgrade-N.sql this page expects
 
@@ -391,8 +396,8 @@ function bibleUrlRef(r){
   return `https://www.bible.com/bible/${id}/${BOOK_CODE[r.book]}.${r.c}${r.v1 ? "." + r.v1 + (r.v2 ? "-" + r.v2 : "") : ""}.${code}`;
 }
 /* Verse text comes from bible-api.com (free, public-domain translations) */
-const PREVIEW_BIBLES = { bsb:"Berean Standard (BSB)", web:"World English (WEB)", kjv:"King James (KJV)", asv:"American Standard (ASV)" };
-function previewTr(){ let v=null; try{ v=localStorage.getItem("preview-bible"); }catch{} return PREVIEW_BIBLES[v] ? v : "bsb"; }
+const PREVIEW_BIBLES = { kjv:"King James (KJV)", bsb:"Berean Standard (BSB)", web:"World English (WEB)", asv:"American Standard (ASV)" };
+function previewTr(){ let v=null; try{ v=localStorage.getItem("preview-bible"); }catch{} return PREVIEW_BIBLES[v] ? v : "kjv"; }
 const verseCache = {}, versePending = {};
 const passageKey = r => `${previewTr()}|${r.book} ${r.c}:${r.v1}${r.v2 ? "-" + r.v2 : ""}`;
 function loadPassage(r){
@@ -557,6 +562,12 @@ function supabaseApi(){
     async dbVersion(){ const { data, error } = await sb.rpc("db_version"); return error ? null : data; },
     async groupmeConnected(){ const { data, error } = await sb.rpc("groupme_connected"); return error ? null : data; },
     deleteChapter: async id => ok(await sb.from("chapters").delete().eq("id", id)),
+    async chapterPostCount(id){
+      const a = await sb.from("notes").select("id", { count:"exact", head:true }).eq("chapter_id", id);
+      if (a.error) throw new Error(a.error.message);
+      const b = await sb.from("leader_notes").select("id", { count:"exact", head:true }).eq("chapter_id", id);
+      return (a.count||0) + (b.error ? 0 : (b.count||0));
+    },
     notes: async cid => ok(await sb.from("notes").select("*").eq("chapter_id", cid).order("created_at")),
     addNote: async n => ok(await sb.from("notes").insert(n)),
     updateNote: async (id,p) => ok(await sb.from("notes").update(p).eq("id", id)),
@@ -718,6 +729,7 @@ function demoApi(){
       if (p.leader!=null) m.is_leader=p.leader; if (p.removed!=null) m.removed=p.removed; if (p.muted!=null) m.muted=p.muted;
       if (m.removed || m.muted) m.is_leader=false; save();
     },
+    chapterPostCount: async id => db.notes.filter(n=>n.chapter_id===id).length + (db.leaderNotes||[]).filter(n=>n.chapter_id===id).length,
     async deleteChapter(id){ db.chapters=db.chapters.filter(c=>c.id!==id); db.notes=db.notes.filter(n=>n.chapter_id!==id); emit("chapters"); },
     notes: async cid => copy(db.notes.filter(n=>n.chapter_id===cid && (!n.hidden || me().is_leader || n.author_id===me().user_id))),
     async addNote(n){ db.notes.push({id:nid(), done:false, ...n, author_id:me().user_id, author_name:me().display_name, created_at:now()}); emit("notes"); },
@@ -745,7 +757,7 @@ let api;
 const S = {
   me:null, tab:(["study","chat","sunday","schedule"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "study"),
   skips:[], showPast:false, optionsMissing:false,
-  options:{ hidden_sections:[], chat_enabled:true, notify_sections:["question","prayer","stood_out","crossref"], notify_chat:false, notify_weekly:true }, plan:{ book:"James", from:1, to:5, start:null },
+  options:{ hidden_sections:[], chat_enabled:true, notify_sections:["question","prayer","stood_out","crossref"], notify_chat:false, notify_weekly:true }, plan:{ book:"James", from:1, to:5, start:null, mode:"end" },
   chapters:[], chapterId:null, notes:[], noteReacts:[], messages:[], msgReacts:[],
   leaderNotes:[], leaderNotesMissing:false, reads:[], members:[], updates:[], openPrayers:[], editing:null, updating:null, recording:null, dbBehind:false,
   drafts:{}, replyTo:null, pendingPhoto:null, sending:false, unread:0, stickBottom:true, present:false, joinName:"",
@@ -826,7 +838,7 @@ function render(){
   const view = S.tab==="chat" ? chatView() : S.tab==="sunday" ? sundayView() : S.tab==="schedule" ? scheduleView() : studyView();
   $("#app").replaceChildren(...[header(), h("main", {class:"tab-"+S.tab}, view, S.tab!=="chat" ? versionLine() : null), S.tab==="chat" && canPost() ? composer() : null].flat().filter(Boolean));
 
-  if ($("#planForm")) updatePlanPreview();
+  if ($("#planForm")) updatePlanPreview($("#planForm"), S.plan);
   if (focusKey){ const el = document.querySelector(`[data-draft="${CSS.escape(focusKey)}"]`); if (el){ el.focus({preventScroll:true}); try{ el.setSelectionRange(...sel); }catch{} } }
   if (S.tab==="chat" && (S.stickBottom || nearBottom)){ scrollTo(0, document.body.scrollHeight); S.stickBottom=false; }
   else scrollTo(0, y);
@@ -872,7 +884,7 @@ function studyView(){
       h("div", {class:"eyebrow"}, c.week_of ? "For " + fmtWeek(c.week_of) : "This week"),
       h("h1", {}, c.reference), c.theme ? h("p", {class:"theme"}, c.theme) : null,
       readRow(c),
-      S.me.is_leader ? h("button", {class:"linkish danger small", onclick:()=>deleteChapter(c)}, "Delete chapter") : null),
+      null),
     visibleSections().map(sec => sectionCard(c, sec)),
   ];
 }
@@ -1053,7 +1065,9 @@ function scheduleView(){
       L ? skipForm() : null),
     L ? planCard() : null,
     unscheduled.length ? h("section", {class:"card"}, h("h2", {}, "⏸ Not scheduled"),
-      h("p", {class:"hint"}, "Chapters that were passed over or added without a date."),
+      h("p", {class:"hint"}, "Chapters that were set aside or passed over. Their posts are kept."),
+      L ? h("div", {class:"resume"}, [...new Set(unscheduled.filter(c=>c.book).map(c=>c.book))].map(bk =>
+        h("button", {class:"btn ghost small", onclick:()=>resumeBook(bk)}, `↩ Put the rest of ${bk} back on the schedule`))) : null,
       h("ul", {class:"sched"}, unscheduled.map(c=>schedRow({day:null, ch:c}, cur)))) : null,
     past.length ? h("section", {class:"card"},
       h("button", {class:"linkish", onclick:()=>{ S.showPast=!S.showPast; render(); }}, `${S.showPast?"Hide":"Show"} past Sundays (${past.length})`),
@@ -1074,8 +1088,10 @@ function schedRow(i, cur){
       isCur ? h("span", {class:"pill"}, "This week") : null,
       c.theme ? h("div", {class:"meta"}, c.theme) : null),
     L && !isPast ? h("div", {class:"sact"},
+      i.day ? h("button", {class:"linkish small", onclick:()=>openChangeDialog(i.day)}, "Change…") : null,
       !isCur ? h("button", {class:"linkish small", onclick:()=>makeCurrent(c)}, "Make this week's") : null,
-      i.day ? h("button", {class:"linkish small", onclick:()=>skipSunday(i.day)}, "Skip Sunday") : null) : null);
+      i.day ? h("button", {class:"linkish small", onclick:()=>skipSunday(i.day)}, "Skip Sunday") : null,
+      !i.day ? h("button", {class:"linkish small danger", title:"Only for chapters nobody has posted in", onclick:()=>removeEmptyChapter(c)}, "Remove") : null) : null);
 }
 function openChapter(id){ S.chapterId=id; loadNotes().then(()=>setTab("study")).catch(e=>toast(e.message)); }
 
@@ -1083,51 +1099,161 @@ function defaultPlanStart(){
   const last = S.chapters.map(c=>c.week_of).filter(Boolean).sort().at(-1), next = sundayOnOrAfter(classCutoff());
   return last && last>=next ? addDays(last, 7) : next;
 }
-function planCard(){
-  const p = S.plan, max = BOOK_CH[p.book];
-  const opt = ([n]) => h("option", {value:n, selected:n===p.book}, n);
-  return h("section", {class:"card"},
-    h("h2", {}, "📚 Plan a book"),
-    h("p", {class:"hint"}, "Pick a book and the site schedules one chapter each Sunday, skipping any Sundays marked “No class.”"),
-    h("form", {id:"planForm", class:"plan", oninput:updatePlanPreview, onchange:updatePlanPreview, onsubmit:e=>{ e.preventDefault(); generatePlan(); }},
-      h("label", {}, "Book",
-        h("select", {name:"book"}, h("optgroup", {label:"Old Testament"}, BOOKS.slice(0,39).map(opt)), h("optgroup", {label:"New Testament"}, BOOKS.slice(39).map(opt)))),
-      h("div", {class:"two"},
-        h("label", {}, "From chapter", h("input", {type:"number", name:"from", min:1, max, value:p.from||1, inputmode:"numeric"})),
-        h("label", {}, "To chapter", h("input", {type:"number", name:"to", min:1, max, value:p.to||max, inputmode:"numeric"}))),
-      h("label", {}, "First Sunday", h("input", {type:"date", name:"start", value:p.start||defaultPlanStart()})),
-      h("p", {class:"preview", id:"planPreview"}),
-      h("button", {class:"btn"}, "Create schedule")));
+const thisSunday = () => availableSundays(classCutoff(), 1, skipSet())[0];
+const plural = (n, w) => `${n} ${w}${n===1 ? "" : "s"}`;
+function rangeText(list){
+  const refs = list.map(c=>({book:c.book, n:c.chapter_num, ref:c.reference||c.ref}));
+  if (refs.length && refs.every(r=>r.book && r.book===refs[0].book && r.n)){
+    const ns = refs.map(r=>r.n);
+    return `${refs[0].book} ${ns[0]}${ns.length>1 ? "–" + ns.at(-1) : ""}`;
+  }
+  return refs.map(r=>r.ref).join(", ");
 }
-function readPlan(){
-  const f = $("#planForm"), g = n => f.elements[n];
+
+/* Works out a plan without changing anything.
+   mode "end": add after the last scheduled chapter (or from a chosen Sunday)
+   mode "insert": put these chapters in starting on a Sunday; everything from then on moves back
+   mode "switch": start these chapters on a Sunday; the rest of the book that was there is set aside (posts kept) */
+function computePlan(book, from, to, day, mode){
+  const set = skipSet(), cutoff = classCutoff();
+  const start = availableSundays(day, 1, set)[0];
+  const items = [], already = [];
+  for (let n=from; n<=to; n++){
+    const same = S.chapters.filter(c=>c.book===book && c.chapter_num===n);
+    const waiting = same.find(c=>!c.week_of);                                        // set aside: reuse it
+    const movable = mode!=="end" ? same.filter(c=>c.week_of && c.week_of>=start).sort(orderKey)[0] : null;   // later on the schedule: pull it here
+    const ex = waiting || movable;
+    if (ex) items.push({id:ex.id, ref:ex.reference, book, chapter_num:n, reused:true});
+    else if (same.some(c=>c.week_of && c.week_of>=cutoff)) already.push({ref:`${book} ${n}`, book, chapter_num:n});   // already coming up: leave it
+    else items.push({create:{reference:`${book} ${n}`, book, chapter_num:n, theme:null}, ref:`${book} ${n}`, book, chapter_num:n});
+  }
+  const ids = new Set(items.filter(x=>x.id).map(x=>x.id));
+  let rest = [], setAside = [];
+  if (mode !== "end"){
+    const later = S.chapters.filter(c=>c.week_of && c.week_of>=start && !ids.has(c.id)).sort(orderKey);
+    if (mode === "switch" && later.length){
+      const cur = later[0];
+      setAside = later.filter(c => cur.book ? c.book===cur.book : c.id===cur.id);
+    }
+    rest = later.filter(c=>!setAside.includes(c)).map(c=>({id:c.id, ref:c.reference, book:c.book, chapter_num:c.chapter_num}));
+  }
+  const seq = [...items, ...rest], days = availableSundays(start, seq.length, set);
+  seq.forEach((x,i)=>x.day=days[i]);
+  const clash = mode==="end" ? items.filter(x=>S.chapters.some(c=>c.week_of===x.day && c.id!==x.id)).length : 0;
+  return { items, rest, setAside, start, clash, already };
+}
+function planFields(st, fixedDay){
+  const max = BOOK_CH[st.book], mode = st.mode || (fixedDay ? "switch" : "end");
+  const opt = ([n]) => h("option", {value:n, selected:n===st.book}, n);
+  const radio = (val, label, hint) => h("label", {class:"check mode"},
+    h("input", {type:"radio", name:"mode", value:val, checked:mode===val}), h("span", {}, h("strong", {}, label), hint ? h("span", {class:"meta"}, " " + hint) : null));
+  return [
+    h("label", {}, "Book",
+      h("select", {name:"book"}, h("optgroup", {label:"Old Testament"}, BOOKS.slice(0,39).map(opt)), h("optgroup", {label:"New Testament"}, BOOKS.slice(39).map(opt)))),
+    h("div", {class:"two"},
+      h("label", {}, "From chapter", h("input", {type:"number", name:"from", min:1, max, value:st.from||1, inputmode:"numeric"})),
+      h("label", {}, "To chapter", h("input", {type:"number", name:"to", min:1, max, value:st.to||max, inputmode:"numeric"}))),
+    h("div", {class:"modes"},
+      h("div", {class:"field-label"}, "How should it fit in?"),
+      fixedDay ? null : radio("end", "Add after the last scheduled chapter", ""),
+      radio("switch", fixedDay ? `Switch to this starting ${shortDate(fixedDay)}` : "Switch books", "the rest of the book that was planned is set aside, with its posts kept"),
+      radio("insert", fixedDay ? `Insert this on ${shortDate(fixedDay)}` : "Insert", "everything from that Sunday on moves back")),
+    fixedDay ? h("input", {type:"hidden", name:"start", value:fixedDay})
+      : h("label", {}, mode==="end" ? "First Sunday" : "Starting Sunday",
+          h("input", {type:"date", name:"start", value: st.start || (mode==="end" ? defaultPlanStart() : thisSunday())})),
+    h("div", {class:"preview", "data-preview":""}),
+  ];
+}
+function readPlan(f, st){
+  const g = n => f.elements[n];
   const book = g("book").value, max = BOOK_CH[book];
-  if (book!==S.plan.book){ S.plan.book=book; g("from").value=1; g("to").value=max; }
+  if (book!==st.book){ st.book=book; g("from").value=1; g("to").value=max; }
   g("from").max = max; g("to").max = max;
-  S.plan.from = g("from").value; S.plan.to = g("to").value; S.plan.start = g("start").value;
+  const mode = f.querySelector("input[name=mode]:checked")?.value || "end";
+  st.from = g("from").value; st.to = g("to").value; st.start = g("start").value;
   const from = Math.min(Math.max(parseInt(g("from").value)||1, 1), max);
   const to = Math.min(Math.max(parseInt(g("to").value)||max, from), max);
-  const start = g("start").value || defaultPlanStart();
-  return { book, from, to, start, days: availableSundays(start, to-from+1, skipSet()) };
+  const day = sundayOnOrAfter(g("start").value || (mode==="end" ? defaultPlanStart() : thisSunday()));
+  return { book, from, to, mode, plan: computePlan(book, from, to, day, mode) };
 }
-function updatePlanPreview(){
-  const { book, from, to, start, days } = readPlan(), n = to-from+1;
-  const skipped = S.skips.filter(x=>x.day>=days[0] && x.day<=days.at(-1)).map(x=>shortDate(x.day));
-  const taken = new Set(S.chapters.map(c=>c.week_of).filter(Boolean)), clash = days.filter(d=>taken.has(d)).length;
-  $("#planPreview").textContent =
-    `${n} Sunday${n>1?"s":""}: ${book} ${from}${to>from ? "–"+to : ""}, ${shortDate(days[0])} → ${shortDate(days.at(-1))}` +
-    (skipped.length ? ` (skipping ${skipped.join(", ")})` : "") +
-    (parseYmd(start).getDay()!==0 ? ". Starts on the first Sunday after the date picked." : ".") +
-    (clash ? ` ⚠ ${clash} of these Sundays already have a chapter.` : "");
+function planSummary(r){
+  const { items, rest, setAside, clash, already } = r.plan;
+  if (!items.length) return [`✅ ${rangeText(already)} ${already.length===1?"is":"are"} already on the schedule. Nothing to add.`];
+  const lines = [`📖 ${rangeText(items)}: ${shortDate(items[0].day)}${items.length>1 ? " → " + shortDate(items.at(-1).day) : ""} (${plural(items.length, "Sunday")})`];
+  const skipped = S.skips.filter(x=>x.day>=items[0].day && x.day<=(rest.at(-1)||items.at(-1)).day).map(x=>shortDate(x.day));
+  if (skipped.length) lines.push(`⏭ Skips the No-class Sunday${skipped.length>1?"s":""}: ${skipped.join(", ")}`);
+  if (setAside.length) lines.push(`⏸ Set aside, posts kept (in “Not scheduled”): ${rangeText(setAside)}`);
+  if (rest.length) lines.push(`➡ Moves later: ${rangeText(rest)}, now ${shortDate(rest[0].day)} → ${shortDate(rest.at(-1).day)}`);
+  const reused = items.filter(x=>x.reused).length;
+  if (reused) lines.push(`♻ ${plural(reused, "chapter")} already in your list ${reused===1?"is":"are"} reused, with ${reused===1?"its":"their"} posts`);
+  if (already.length) lines.push(`✅ Already on the schedule, left as is: ${rangeText(already)}`);
+  if (clash) lines.push(`⚠ ${clash} of these Sundays already have a chapter. Choose “Insert” or “Switch books” to make room.`);
+  return lines;
 }
-function generatePlan(){
-  const { book, from, to, days } = readPlan();
-  const dup = S.chapters.filter(c=>c.book===book && c.chapter_num>=from && c.chapter_num<=to).length;
-  let msg = `Schedule ${book} ${from}${to>from?"–"+to:""}, one chapter per Sunday from ${fmtWeek(days[0])} to ${fmtWeek(days.at(-1))}?`;
-  if (dup) msg += `\n\nNote: ${dup} of these chapters are already on the schedule, so they'd appear twice.`;
-  if (!confirm(msg)) return;
-  const rows = days.map((d,i)=>({ reference:`${book} ${from+i}`, book, chapter_num:from+i, week_of:d, theme:null }));
-  run(async()=>{ await api.addChapters(rows); S.plan.start=null; toast(`${rows.length} Sunday${rows.length>1?"s":""} scheduled`); }, reloadSchedule);
+function updatePlanPreview(f, st){
+  if (!f) return;
+  const box = f.querySelector("[data-preview]"); if (!box) return;
+  box.replaceChildren(...planSummary(readPlan(f, st)).map(t=>h("div", {}, t)));
+}
+function planInput(f, st, redraw){
+  const m = f.querySelector("input[name=mode]:checked")?.value;
+  if (m && m !== st.mode){ st.mode = m; if (!f.querySelector("input[type=hidden][name=start]")) st.start = null; return redraw(); }
+  updatePlanPreview(f, st);
+}
+function submitPlan(f, st, done){
+  const r = readPlan(f, st);
+  if (!r.plan.items.length) return toast("Those chapters are already on the schedule.");
+  if (!confirm("Save these changes to the schedule?\n\n" + planSummary(r).join("\n"))) return;
+  const { items, rest, setAside } = r.plan;
+  const creates = items.filter(x=>x.create).map(x=>({...x.create, week_of:x.day}));
+  const updates = [...items.filter(x=>x.id), ...rest].map(x=>({id:x.id, week_of:x.day})).concat(setAside.map(c=>({id:c.id, week_of:null})));
+  run(async()=>{
+    if (updates.length) await api.setSchedule(updates);
+    if (creates.length) await api.addChapters(creates);
+    st.start = null; if (done) done();
+    toast("Schedule updated");
+  }, reloadSchedule);
+}
+function planCard(){
+  const st = S.plan;
+  return h("section", {class:"card"},
+    h("h2", {}, "📚 Plan a book or change plans"),
+    h("p", {class:"hint"}, "Schedule a book, switch to a different book partway through, or slip in a chapter for a special Sunday. “No class” Sundays are skipped automatically, and no posts are ever lost."),
+    h("form", {id:"planForm", class:"plan", oninput:e=>planInput(e.currentTarget, st, render), onchange:e=>planInput(e.currentTarget, st, render),
+        onsubmit:e=>{ e.preventDefault(); submitPlan(e.currentTarget, st); }},
+      planFields(st, null),
+      h("button", {class:"btn"}, "Save to schedule")));
+}
+/* "Change…" on one Sunday of the schedule */
+function openChangeDialog(day){
+  const cur = S.chapters.filter(c=>c.week_of===day).sort(orderKey)[0];
+  const st = { book: cur?.book || S.plan.book, from: cur?.chapter_num || 1, to: cur?.chapter_num || "", mode:"switch", start:day };
+  const dlg = h("dialog", {class:"settings"});
+  const close = () => { dlg.close(); dlg.remove(); };
+  const draw = () => {
+    const form = h("form", {class:"plan", oninput:e=>planInput(e.currentTarget, st, draw), onchange:e=>planInput(e.currentTarget, st, draw),
+        onsubmit:e=>{ e.preventDefault(); submitPlan(e.currentTarget, st, close); }},
+      planFields(st, day),
+      h("div", {class:"dlg-actions"}, h("button", {type:"button", class:"btn ghost", onclick:close}, "Cancel"), h("button", {class:"btn"}, "Save")));
+    dlg.replaceChildren(h("h2", {}, `✏️ Change ${fmtWeek(day)}`), cur ? h("p", {class:"hint"}, `Planned now: ${cur.reference}. Pick what to study instead.`) : null, form);
+    updatePlanPreview(form, st);
+  };
+  document.body.append(dlg); draw(); dlg.showModal();
+}
+/* Put a set-aside book back at the end of the schedule */
+function resumeBook(book){
+  const list = S.chapters.filter(c=>!c.week_of && c.book===book).sort((a,b)=>a.chapter_num-b.chapter_num);
+  const days = availableSundays(defaultPlanStart(), list.length, skipSet());
+  if (!confirm(`Put ${rangeText(list)} back on the schedule, ${shortDate(days[0])} → ${shortDate(days.at(-1))}?`)) return;
+  run(()=>api.setSchedule(list.map((c,i)=>({id:c.id, week_of:days[i]}))), reloadSchedule);
+}
+/* Remove a set-aside chapter, but only if nobody has posted in it */
+async function removeEmptyChapter(c){
+  let n = 0;
+  try{ n = await api.chapterPostCount(c.id); }catch(e){ return toast(e.message); }
+  if (n > 0) return toast(`${c.reference} has ${plural(n, "post")}, so it stays in “Not scheduled.” Use “Make this week's” or “Put back” to use it again.`);
+  if (!confirm(`Remove ${c.reference}? Nobody has posted in it.`)) return;
+  run(async()=>{ await api.deleteChapter(c.id); if (S.chapterId===c.id) S.chapterId=null; await loadChapters(); }, loadNotes);
 }
 function skipForm(){
   return h("form", {class:"skipform", onsubmit:e=>{ e.preventDefault(); const f=new FormData(e.target); skipSunday(f.get("day"), f.get("note")||""); }},
@@ -1496,6 +1622,28 @@ async function drawPushBox(){
         drawPushBox();
       }}, "Turn off on this device")));
 }
+async function savePushSub(sub){
+  const j = sub.toJSON();
+  await api.savePush(j.endpoint, j.keys.p256dh, j.keys.auth, deviceLabel());
+  S.pushSaved = true; drawPushBox();
+}
+function showPushNetworkHelp(detail){
+  const isBrave = !!navigator.brave;
+  const dlg = h("dialog", {},
+    h("h2", {}, "🔔 Couldn't reach the notification service"),
+    h("p", {}, "This browser couldn't sign up with its notification service, so notifications can't be turned on yet. The site itself is fine; this happens before any message is sent."),
+    isBrave ? h("p", {}, h("strong", {}, "Brave: "), "open Settings → Privacy and security → turn on ", h("em", {}, "“Use Google services for push messaging”"), ", restart Brave, and try again.") : null,
+    h("p", {}, h("strong", {}, "Most common cause: the network is blocking it. "), "Chrome and Edge use Google's push service. A firewall, ad blocker, DNS filter or VPN that blocks it will cause this."),
+    h("ul", {},
+      h("li", {}, "Quick test: connect the computer to a phone hotspot and try again. If it works there, it's the network."),
+      h("li", {}, "Allow outgoing TCP ports ", h("strong", {}, "5228, 5229, 5230 and 443"), " and the hosts ", h("strong", {}, "android.clients.google.com"), ", ",
+        h("strong", {}, "mtalk.google.com"), " and ", h("strong", {}, "fcm.googleapis.com"), "."),
+      h("li", {}, "Also check: ad-blocking/privacy extensions, a work-managed browser policy, or Chrome's Guest/Incognito mode (notifications don't work there).")),
+    h("p", {class:"meta"}, "Details: " + (detail || "push service error")),
+    h("div", {class:"dlg-actions"}, h("button", {class:"btn", onclick:()=>{ dlg.close(); dlg.remove(); }}, "OK")));
+  document.body.append(dlg); dlg.showModal();
+  drawPushBox();
+}
 async function enablePush(){
   try{
     const perm = await Notification.requestPermission();      // must come straight from the tap
@@ -1504,9 +1652,29 @@ async function enablePush(){
     if (!reg) throw new Error("Couldn't start notifications. Make sure sw.js was uploaded with the site.");
     await navigator.serviceWorker.ready;
     let sub = await reg.pushManager.getSubscription();
-    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly:true, applicationServerKey:b64uBytes(VAPID_PUBLIC_KEY) });
-    const j = sub.toJSON();
-    await api.savePush(j.endpoint, j.keys.p256dh, j.keys.auth, deviceLabel());
+    if (!sub){
+      const opts = { userVisibleOnly:true, applicationServerKey:b64uBytes(VAPID_PUBLIC_KEY) };
+      // Some blocked networks make the browser wait forever, so give up after 25 seconds
+      const attempt = () => {
+        const p = reg.pushManager.subscribe(opts);
+        p.then(late => { if (late && !S.pushSaved) savePushSub(late).catch(()=>{}); }).catch(()=>{});   // if it finishes late, still save it
+        return Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("Timed out reaching the push service")), 25000))]);
+      };
+      toast("Turning on notifications…");
+      try{ sub = await attempt(); }
+      catch(first){
+        if (/Timed out/.test(first.message)) return showPushNetworkHelp(first.message);
+        // Try once more after a short pause (clears a half-finished or old registration)
+        try{ const old = await reg.pushManager.getSubscription(); if (old) await old.unsubscribe(); }catch{}
+        await new Promise(r=>setTimeout(r, 1500));
+        try{ sub = await attempt(); }
+        catch(second){
+          if (/push service|could not connect|Timed out|AbortError/i.test(String(second.message) + second.name)) return showPushNetworkHelp(second.message);
+          throw second;
+        }
+      }
+    }
+    await savePushSub(sub);
     toast("🔔 Notifications are on");
   }catch(e){
     toast(/save_push_subscription/.test(e.message) ? "Run upgrade-14-notifications.sql in Supabase first." : e.message);
