@@ -49,7 +49,7 @@ main.tab-chat{padding-bottom:9rem}
 .btn{background:var(--accent);color:#fff;border:0;border-radius:10px;padding:.6rem 1.05rem;font-weight:600;white-space:nowrap}
 .btn:disabled{opacity:.6}
 .btn.ghost{background:var(--accent-soft);color:var(--accent)}
-.btn.wide{width:100%;padding:.8rem}
+.btn.wide{width:100%;padding:.8rem;white-space:normal}
 .btn.small{padding:.45rem .8rem;font-size:.9rem}
 .linkish{background:none;border:0;color:var(--accent);padding:.25rem .35rem;font-weight:600}
 .linkish.small{font-size:.85rem}
@@ -173,6 +173,12 @@ body.present .verse{font-size:1rem}
 .push-on{font-weight:600;color:#1d6b3b;margin:.2rem 0 .4rem}
 .push-prefs .check{margin:.3rem 0;font-size:.92rem}
 .push-btns{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin-top:.5rem}
+.dlg-x{position:sticky;top:0;float:right;z-index:2;width:2.3rem;height:2.3rem;margin:-.6rem -.6rem .2rem .5rem;border:0;border-radius:50%;
+  background:rgba(255,255,255,.92);box-shadow:0 1px 4px rgba(0,0,0,.12);font-size:1.05rem;color:var(--muted);line-height:1}
+.dlg-x:hover{color:var(--ink);background:#fff}
+.dlg-x:focus{outline:none}
+.dlg-x:focus-visible{outline:2px solid var(--accent)}
+dialog{max-height:calc(100dvh - 2rem);overflow:auto}
 .pill.gold{background:#fbefd2;color:#7a5600}
 .readrow{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.8rem 0 .4rem}
 .readrow a.btn{text-decoration:none}
@@ -190,8 +196,8 @@ form.edit textarea{flex-basis:100%}
 .mic.on{background:#f6d8d2;animation:pulse 1.2s infinite}
 @keyframes pulse{50%{opacity:.55}}
 .sunday-btns{display:flex;gap:.5rem;flex-wrap:wrap}
-label.check{display:flex;align-items:center;gap:.5rem;font-weight:500;margin:.45rem 0}
-label.check input{width:1.2rem;height:1.2rem;accent-color:var(--accent)}
+label.check{display:flex;align-items:flex-start;gap:.5rem;font-weight:500;margin:.45rem 0}
+label.check input{width:1.2rem;height:1.2rem;flex:none;margin-top:.12rem;accent-color:var(--accent)}
 label.field{display:block;font-weight:600;font-size:.9rem;margin:.9rem 0 .3rem}
 label.field select{margin-top:.3rem;font-weight:400}
 .qr-box{display:flex;justify-content:center;margin:.6rem 0}
@@ -262,7 +268,7 @@ const CONFIG = {
 /* ================================================================ */
 
 /* Build info: shown at the bottom of every page and in Settings */
-const APP_VERSION = "2.7";
+const APP_VERSION = "2.8";
 const APP_BUILD_DATE = "2026-12-09";
 const DB_VERSION_NEEDED = 14;      // the last upgrade-N.sql this page expects
 
@@ -1911,6 +1917,26 @@ async function start(){
   await Promise.all([loadNotes(), loadMessages()]);
   render();
 }
+/* Every pop-up gets an ✕ in the top corner. Opening a pop-up puts focus on the ✕,
+   so phones don't jump into the first box or menu (which used to pop open the Bible translation list). */
+function ensureCloseX(dlg){
+  let x = dlg.querySelector(":scope > .dlg-x");
+  if (!x){
+    x = h("button", {type:"button", class:"dlg-x", title:"Close", "aria-label":"Close", onclick:()=>{ dlg.close(); dlg.remove(); }}, "✕");
+    dlg.prepend(x);
+  }
+  return x;
+}
+const nativeShowModal = HTMLDialogElement.prototype.showModal;
+HTMLDialogElement.prototype.showModal = function(){
+  const x = ensureCloseX(this);
+  x.setAttribute("autofocus", "");
+  nativeShowModal.call(this);
+  try{ x.focus({preventScroll:true}); }catch{}
+};
+new MutationObserver(() => document.querySelectorAll("dialog[open]").forEach(ensureCloseX))   // keep it after a pop-up redraws
+  .observe(document.body, {childList:true, subtree:true});
+
 window.addEventListener("hashchange", () => {          // tapping a notification can switch tabs
   const t = location.hash.slice(1);
   if (S.me && ["study","chat","sunday","schedule"].includes(t) && t !== S.tab) setTab(t);
