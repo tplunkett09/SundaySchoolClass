@@ -189,6 +189,34 @@ dialog{max-height:calc(100dvh - 2rem);overflow:auto}
 label.check.mode{font-weight:400}
 .preview div{margin:.15rem 0}
 .resume{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:.4rem}
+.search-btn{font-size:1rem;margin-left:auto;margin-right:-.5rem;padding:.3rem .6rem}
+.search-dlg{width:min(94vw,560px)}
+.search-dlg input[type=search]{width:100%;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:.65rem .8rem;font-size:1.05rem;margin:.4rem 0 .6rem}
+.search-results h3{margin:.8rem 0 .3rem;color:var(--muted);font-size:.85rem;text-transform:uppercase;letter-spacing:.05em}
+.results{list-style:none;margin:0;padding:0}
+.result{display:block;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:.55rem .2rem;color:var(--ink)}
+.results li:first-child .result{border-top:0}
+.result:hover{background:var(--accent-soft)}
+.result-title{font-weight:600;font-size:.92rem}
+.result-text{margin:.1rem 0;overflow-wrap:anywhere}
+mark{background:#f6e2a8;color:inherit;border-radius:3px;padding:0 .1em}
+html.dark mark{background:#6b5520}
+.flash{animation:flash 2s ease-out}
+@keyframes flash{0%,40%{background:#f6e2a8;box-shadow:0 0 0 6px #f6e2a8}100%{}}
+html.dark .flash{animation-name:flashdark}
+@keyframes flashdark{0%,40%{background:#4d3f18;box-shadow:0 0 0 6px #4d3f18}100%{}}
+.mention{color:var(--accent);font-weight:600;background:var(--accent-soft);border-radius:4px;padding:0 .15em}
+.mention.me{background:#fbefd2;color:#7a5600}
+html.dark .mention.me{background:#3d3220;color:#f0cf86}
+.mention-box{position:fixed;z-index:60;display:none;flex-wrap:wrap;gap:.35rem;align-items:center;max-width:min(92vw,420px);background:var(--card);
+  border:1px solid var(--line);border-radius:12px;padding:.45rem .55rem;box-shadow:0 6px 24px rgba(0,0,0,.18)}
+.bar{gap:.5rem}
+.brand{flex:1;min-width:0}
+.brand-name{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.who{white-space:nowrap;flex:none;max-width:45vw;overflow:hidden;text-overflow:ellipsis}
+.compose-row textarea{min-width:0}
+.compose-row > .btn,.compose-row > .mic,.compose-row > .photo{flex:none}
+@media (max-width:520px){ .compose-row > .btn{padding:.6rem .75rem} .compose-row{gap:.35rem} .who-role{display:none} }
 .pill.gold{background:#fbefd2;color:#7a5600}
 .readrow{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.8rem 0 .4rem}
 .readrow a.btn{text-decoration:none}
@@ -256,11 +284,62 @@ label.field select{margin-top:.3rem;font-weight:400}
 .preview{background:var(--accent-soft);color:var(--accent);border-radius:10px;padding:.55rem .75rem;font-size:.9rem;margin:.8rem 0}
 .skipform{margin-top:1rem;padding-top:.9rem;border-top:1px dashed var(--line)}
 h3{font-size:1rem;margin:0 0 .2rem}
+/* ---------- dark mode ---------- */
+html.dark{color-scheme:dark;--bg:#131617;--card:#1d2123;--ink:#ebe6df;--muted:#a39a90;--line:#343a3c;--accent:#7fbfa8;--accent-soft:#223630;--gold:#e0b45c;--danger:#f08a74}
+html.dark header.top{background:#1a3a31}
+html.dark .tab{color:#a9c6bb}
+html.dark .tab.active{color:#fff}
+html.dark .demo{background:#3a3220;color:#f0d79a}
+html.dark .theme{color:#c9c1b6}
+html.dark .btn{color:#0f241d}
+html.dark .btn.ghost{color:var(--accent)}
+html.dark textarea,html.dark input[type=text],html.dark input[type=password],html.dark input[type=date],html.dark input[type=number],html.dark select{background:#15191a;color:var(--ink)}
+html.dark .react{background:#15191a}
+html.dark .react.zero{background:transparent}
+html.dark .react.on{border-color:#3e6355}
+html.dark .msg.mine{background:#1f2f29;border-color:#2e4a40}
+html.dark .quote{color:#d6cdbf;background:rgba(224,180,92,.12)}
+html.dark body.present{background:#131617}
+html.dark dialog{background:var(--card);color:var(--ink)}
+html.dark dialog::backdrop{background:rgba(0,0,0,.6)}
+html.dark #toast{background:#ebe6df;color:#131617}
+html.dark .chip{background:#15191a;border-color:#3e6355}
+html.dark .verse{background:#252a23}
+html.dark .leader-card{background:#25223a;border-color:#3d3760}
+html.dark .leader-card h2{color:#c8bdf0}
+html.dark .invite-note,html.dark .done-btn{background:#1f3a2b;color:#9fe0b8}
+html.dark .share-preview{background:#1f2f29;border-color:#2e4a40}
+html.dark .push-box{background:#181c1d}
+html.dark .push-on{color:#9fe0b8}
+html.dark .dlg-x{background:rgba(40,45,47,.95);color:var(--muted)}
+html.dark .dlg-x:hover{background:#2b3133;color:var(--ink)}
+html.dark .push-card{background:var(--card);border-color:#2e4a40;border-left-color:var(--accent)}
+html.dark .pill.gold{background:#3d3220;color:#f0cf86}
+html.dark .pill.gray{background:#2c3133}
+html.dark .updates{border-left-color:#4a3f26}
+html.dark .mic.on{background:#5a2a22}
+html.dark .name-btn{text-decoration-color:#6d665d}
+html.dark .srow.cur{background:var(--accent-soft)}
+html.dark a{color:var(--accent)}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-top:.3rem}
+.seg button{flex:1;border:0;background:transparent;padding:.5rem .3rem;font-weight:600;color:var(--muted)}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button.on{background:var(--accent);color:#fff}
+html.dark .seg button.on{color:#0f241d}
 @media (max-width:520px){ .tab{font-size:.92rem} .sact{flex-basis:100%;margin:-.35rem 0 0;padding-left:4.6rem;gap:.4rem} }
 @media (max-width:520px){ h1{font-size:1.6rem} .msg,.msg.mine{margin-left:0;margin-right:0} }
 </style>
 </head>
 <body>
+<script>
+/* Text size and light/dark, saved on this device. Runs before the page draws so there's no flash. */
+(function(){
+  let size="normal", theme="auto"; try{ size=localStorage.getItem("text-size")||size; theme=localStorage.getItem("theme")||theme; }catch{}
+  document.documentElement.style.fontSize = {normal:"17px", large:"19.5px", xlarge:"22px"}[size] || "17px";
+  const dark = theme==="dark" || (theme==="auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.classList.toggle("dark", dark);
+})();
+</script>
 <div id="app"><p class="empty">Loading…</p></div>
 <div id="toast" role="status"></div>
 <div id="print"></div>
@@ -278,17 +357,17 @@ const CONFIG = {
 /* ================================================================ */
 
 /* Build info: shown at the bottom of every page and in Settings */
-const APP_VERSION = "3.1";
+const APP_VERSION = "3.2";
 const APP_BUILD_DATE = "2026-12-09";
-const DB_VERSION_NEEDED = 14;      // the last upgrade-N.sql this page expects
+const DB_VERSION_NEEDED = 15;      // the last upgrade-N.sql this page expects
 
 const DEMO = /YOUR-PROJECT-ID/.test(CONFIG.SUPABASE_URL);
 
 /* Notifications (Web Push). This public key is safe to share; its private half lives only in Supabase. */
 const VAPID_PUBLIC_KEY = "BOHyNuHSpGQa-uX6EyQCsZajFCOxFctAEPqHfqJi38ZXKsKQJsuX6Z6w5pyliaL12b7eszKA777vYbhPg2kh6AI";
-const PUSH_TYPES = [["chat","💬 Chat messages"],["question","❓ New questions for Sunday"],["prayer","🙏 Prayer requests & updates"],
+const PUSH_TYPES = [["mention","📣 When someone @mentions me"],["chat","💬 Chat messages"],["question","❓ New questions for Sunday"],["prayer","🙏 Prayer requests & updates"],
   ["weekly","📖 Sunday chapter post"],["notes","📝 Other notes (What stood out, cross-references)"]];
-const PUSH_DEFAULTS = {chat:true, question:true, prayer:true, weekly:true, notes:false};
+const PUSH_DEFAULTS = {mention:true, chat:true, question:true, prayer:true, weekly:true, notes:false};
 const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 const isStandalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 const pushSupported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
@@ -518,6 +597,21 @@ function supabaseApi(){
       return (me = ok(await sb.rpc("use_link_code", { p_code:code, p_label:deviceLabel() })));
     },
     createLinkCode: async () => ok(await sb.rpc("create_link_code")),
+    async search(q){
+      const pat = `%${q.replace(/[\\%_]/g, m=>"\\"+m)}%`;
+      const take = r => r.error ? [] : (r.data || []);
+      const [n, m, u, l] = await Promise.all([
+        sb.from("notes").select("id,chapter_id,section,body,author_name,created_at,hidden").ilike("body", pat).order("created_at",{ascending:false}).limit(40),
+        sb.from("messages").select("id,body,author_name,created_at,hidden").ilike("body", pat).order("created_at",{ascending:false}).limit(30),
+        sb.from("note_updates").select("id,note_id,body,author_name,created_at").ilike("body", pat).order("created_at",{ascending:false}).limit(20),
+        me?.is_leader ? sb.from("leader_notes").select("id,chapter_id,body,author_name,created_at").ilike("body", pat).order("created_at",{ascending:false}).limit(20) : Promise.resolve({data:[]}),
+      ]);
+      const updates = take(u);
+      let parents = [];
+      if (updates.length){ const r = await sb.from("notes").select("id,chapter_id,section").in("id", [...new Set(updates.map(x=>x.note_id))]); parents = take(r); }
+      return { notes:take(n), messages:take(m), leader:take(l),
+        updates: updates.map(x=>({...x, chapter_id:parents.find(p=>p.id===x.note_id)?.chapter_id})).filter(x=>x.chapter_id) };
+    },
     savePush: async (endpoint, p256dh, auth, label) => ok(await sb.rpc("save_push_subscription", { p_endpoint:endpoint, p_p256dh:p256dh, p_auth:auth, p_label:label })),
     removePush: async endpoint => ok(await sb.rpc("remove_push_subscription", { p_endpoint:endpoint })),
     setPushPrefs: async p => ok(await sb.rpc("set_push_prefs", { p })),
@@ -693,6 +787,16 @@ function demoApi(){
     nameHistory: async () => copy(db.nameHistory||[]),
     async linkDevice(){ throw new Error("Linking devices works on the live site (demo mode keeps everything in one browser)."); },
     createLinkCode: async () => "DEMO1234",
+    async search(q){
+      const has = t => (t||"").toLowerCase().includes(q.toLowerCase());
+      const vis = x => !x.hidden || me().is_leader || x.author_id===me().user_id;
+      return {
+        notes: copy(db.notes.filter(n=>has(n.body) && vis(n)).reverse().slice(0,40)),
+        messages: copy(db.messages.filter(m=>has(m.body) && vis(m)).reverse().slice(0,30)),
+        updates: copy((db.updates||[]).filter(u=>has(u.body)).map(u=>({...u, chapter_id:db.notes.find(n=>n.id===u.note_id)?.chapter_id})).filter(u=>u.chapter_id)),
+        leader: me().is_leader ? copy((db.leaderNotes||[]).filter(n=>has(n.body))) : [],
+      };
+    },
     async savePush(){}, async removePush(){},
     async setPushPrefs(p){ db.me.push_prefs = {...(db.me.push_prefs||PUSH_DEFAULTS), ...p}; save(); },
     testPush: async () => -2,
@@ -850,8 +954,9 @@ function header(){
   return [
     h("header", {class:"top"},
       h("div", {class:"bar"},
-        h("div", {class:"brand"}, h("span",{},"📖"), CONFIG.CLASS_NAME),
-        h("button", {class:"who", onclick:openSettings, title:"Settings and sign out"}, "⚙ " + S.me.display_name + (S.me.is_leader ? " · Leader" : ""))),
+        h("div", {class:"brand"}, h("span",{},"📖"), h("span", {class:"brand-name"}, CONFIG.CLASS_NAME)),
+        h("button", {class:"who search-btn", title:"Search", "aria-label":"Search", onclick:openSearch}, "🔍"),
+        h("button", {class:"who", onclick:openSettings, title:"Settings and sign out"}, "⚙ " + S.me.display_name, S.me.is_leader ? h("span", {class:"who-role"}, " · Leader") : null)),
       h("nav", {class:"tabs"}, tab("study","Study"), chatOn() ? tab("chat","Chat", S.unread) : null, tab("sunday","Sunday"), tab("schedule","Schedule"))),
     DEMO ? h("div", {class:"demo"}, "Demo mode: posts are saved in this browser only. Add your Supabase keys to go live.") : null,
     !canPost() ? h("div", {class:"demo"}, "A class leader has paused your posting. You can still read everything.") : null,
@@ -921,15 +1026,15 @@ function noteItem(n){
   const mine = n.author_id===S.me.user_id, isPrayer = n.section==="prayer";
   const canUpdate = isPrayer && canPost() && (mine || S.me.is_leader) && !S.dbBehind;
   const ups = S.updates.filter(u=>u.note_id===n.id);
-  return h("li", {class:"note"+(n.done?" done":"")+(n.hidden?" hidden-post":"")},
+  return h("li", {class:"note"+(n.done?" done":"")+(n.hidden?" hidden-post":""), id:"n"+n.id},
     h("div", {class:"meta"}, h("strong",{}, n.author_name), " · ", when(n.created_at), n.edited_at ? " (edited)" : "",
       n.done ? h("span",{class:"pill"},"Discussed") : null, n.answered ? h("span",{class:"pill gold"},"🙌 Answered") : null, hiddenTag(n)),
-    isEditing("note", n) ? editForm("note", n) : h("div", {class:"body"}, n.body),
+    isEditing("note", n) ? editForm("note", n) : h("div", {class:"body"}, richText(n.body)),
     n.section==="crossref" && !isEditing("note", n) ? refsBlock(n.body) : null,
     ups.length ? h("ul", {class:"updates"}, ups.map(u => h("li", {},
       h("div", {class:"meta"}, h("strong",{}, "Update"), " · ", u.author_name, " · ", when(u.created_at),
         (u.author_id===S.me.user_id || S.me.is_leader) ? h("button", {class:"icon-btn", title:"Delete update", "aria-label":"Delete update", onclick:()=>deleteUpdate(u)}, "✕") : null),
-      h("div", {class:"body"}, u.body)))) : null,
+      h("div", {class:"body"}, richText(u.body))))) : null,
     S.updating===n.id ? updateForm(n) : null,
     h("div", {class:"row"}, reactBar("note", n.id, S.noteReacts),
       h("div", {class:"actions"},
@@ -972,7 +1077,7 @@ function msgItem(m){
   return h("li", {class:"msg"+(mine?" mine":"")+(m.hidden?" hidden-post":""), id:"m"+m.id},
     h("div", {class:"meta"}, h("strong",{}, m.author_name), " · ", when(m.created_at), m.edited_at ? " (edited)" : "", hiddenTag(m)),
     parent ? h("div", {class:"quote"}, h("strong",{}, parent.author_name+": "), clip(parent.body || "📷 Photo", 90)) : null,
-    isEditing("message", m) ? editForm("message", m) : (m.body ? h("div", {class:"body"}, m.body) : null),
+    isEditing("message", m) ? editForm("message", m) : (m.body ? h("div", {class:"body"}, richText(m.body)) : null),
     safeImg(m.photo_url) ? h("a", {href:m.photo_url, target:"_blank", rel:"noopener"}, h("img", {src:m.photo_url, alt:"Photo from "+m.author_name, loading:"lazy"})) : null,
     h("div", {class:"row"}, reactBar("message", m.id, S.msgReacts),
       h("div", {class:"actions"},
@@ -992,7 +1097,7 @@ function composer(){
     h("div", {class:"compose-row"},
       h("label", {class:"photo", title:"Add a photo"}, "📷",
         h("input", {type:"file", accept:"image/*", hidden:true, onchange:e=>{ S.pendingPhoto=e.target.files[0]||null; render(); }})),
-      h("textarea", {rows:1, placeholder:"Message the class…", "data-draft":"chat", "aria-label":"Message",
+      h("textarea", {rows:1, placeholder:"Message… (@ to mention)", "data-draft":"chat", "aria-label":"Message",
         oninput:e=>S.drafts.chat=e.target.value,
         onkeydown:e=>{ if (e.key==="Enter" && !e.shiftKey && !isTouch){ e.preventDefault(); sendMessage(); } }}, S.drafts.chat||""),
       micBtn("chat"),
@@ -1009,7 +1114,7 @@ function sundayView(){
   const block = (title, items, row, empty) => h("section", {class:"card"}, h("h2",{}, title),
     items.length ? h("ul", {class:"plain"}, items.map(row)) : h("p", {class:"hint"}, empty));
   const simple = n => h("li", {class:"q"}, h("div",{},
-    h("div",{class:"body"}, n.body, n.answered ? h("span",{class:"pill gold"},"🙌 Answered") : null),
+    h("div",{class:"body"}, richText(n.body), n.answered ? h("span",{class:"pill gold"},"🙌 Answered") : null),
     n.section==="crossref" ? refsBlock(n.body) : null,
     S.updates.filter(u=>u.note_id===n.id).map(u=>h("div",{class:"meta upd"}, "Update: " + u.body)),
     h("div",{class:"meta"}, "— ", n.author_name)));
@@ -1025,7 +1130,7 @@ function sundayView(){
       S.me.is_leader
         ? h("input", {type:"checkbox", checked:!!n.done, "aria-label":"Mark discussed", onchange:e=>markDone(n, e.target.checked)})
         : h("span", {class:"num"}, i+1),
-      h("div", {}, h("div",{class:"body"}, n.body),
+      h("div", {}, h("div",{class:"body"}, richText(n.body)),
         h("div", {class:"meta"}, "— ", n.author_name, score(n) ? `  ·  ${score(n)} reaction${score(n)>1?"s":""}` : ""))),
       "No questions yet. Add some on the Study tab, or ⭐ save them from Chat."),
     shown("stood_out") ? block("📖 What stood out", by("stood_out"), simple, "Nothing posted yet.") : null,
@@ -1465,9 +1570,9 @@ function leaderNotesCard(c){
   return h("section", {class:"card leader-card"},
     h("h2", {}, "🔒 Leader notes"),
     h("p", {class:"hint"}, "Only leaders can see these: lesson plan, talking points, reminders. They never show on the TV or in GroupMe."),
-    S.leaderNotes.length ? h("ul", {class:"notes"}, S.leaderNotes.map(n => h("li", {class:"note"},
+    S.leaderNotes.length ? h("ul", {class:"notes"}, S.leaderNotes.map(n => h("li", {class:"note", id:"ln"+n.id},
       h("div", {class:"meta"}, h("strong",{}, n.author_name), " · ", when(n.created_at), n.edited_at ? " (edited)" : ""),
-      isEditing("leader", n) ? editForm("leader", n) : [h("div", {class:"body"}, n.body), refsBlock(n.body)],
+      isEditing("leader", n) ? editForm("leader", n) : [h("div", {class:"body"}, richText(n.body)), refsBlock(n.body)],
       isEditing("leader", n) ? null : h("div", {class:"row"}, h("span"), h("div", {class:"actions"},
         h("button", {class:"linkish small", onclick:()=>startEdit("leader", n)}, "Edit"),
         h("button", {class:"icon-btn", title:"Delete", "aria-label":"Delete", onclick:()=>{ if (confirm("Delete this leader note?")) run(()=>api.deleteLeaderNote(n.id), loadNotes); }}, "🗑")))))) : null,
@@ -1564,6 +1669,157 @@ function pushPromptCard(){
       info.needsHomeScreen ? null : h("button", {class:"btn small", onclick:async()=>{ S.promptHiddenThisVisit = true; await enablePush(); render(); }}, "Turn on"),
       h("button", {class:"btn ghost small", onclick:later}, info.needsHomeScreen ? "Got it" : "Not now"),
       info.again ? h("button", {class:"linkish small", onclick:never}, "Never") : null));
+}
+
+/* ---- @mentions ---- */
+let mentionRe = null, mentionKey = "";
+function mentionRegex(){
+  const names = [...new Set(S.members.map(m=>m.display_name).filter(Boolean))].sort((a,b)=>b.length-a.length);
+  const key = names.join("|");
+  if (key !== mentionKey){
+    mentionKey = key;
+    mentionRe = names.length ? new RegExp("@(" + names.map(n=>n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")(?![A-Za-z0-9])", "gi") : null;
+  }
+  return mentionRe;
+}
+function richText(text){
+  const re = mentionRegex();
+  if (!re || !text || !text.includes("@")) return text;
+  const out = []; let last = 0;
+  text.replace(re, (whole, name, idx) => {
+    out.push(text.slice(last, idx));
+    const isMe = name.toLowerCase() === (S.me?.display_name || "").toLowerCase();
+    out.push(h("span", {class:"mention" + (isMe ? " me" : "")}, whole));
+    last = idx + whole.length; return whole;
+  });
+  out.push(text.slice(last));
+  return out;
+}
+const mentionBox = h("div", {class:"mention-box", role:"listbox", "aria-label":"Mention someone"});
+const hideMentions = () => { mentionBox.style.display = "none"; mentionBox.replaceChildren(); };
+function mentionAssist(ta){
+  if (!ta || ta.tagName !== "TEXTAREA" || !S.me || !S.members.length) return hideMentions();
+  const before = ta.value.slice(0, ta.selectionStart);
+  const m = /(^|[\s(])@([^\s@]{0,20}(?: [^\s@]{0,12})?)$/.exec(before);
+  if (!m) return hideMentions();
+  const q = m[2].toLowerCase(), start = m.index + m[1].length;
+  const names = [...new Set(S.members.filter(p=>p.user_id!==S.me.user_id).map(p=>p.display_name))]
+    .filter(n => n.toLowerCase().startsWith(q) || n.toLowerCase().split(/\s+/).some(w=>w.startsWith(q)))
+    .sort((a,b)=>a.localeCompare(b)).slice(0, 6);
+  if (!names.length) return hideMentions();
+  mentionBox.replaceChildren(h("div", {class:"chip-label"}, "Mention:"), ...names.map(n => h("button", {type:"button", class:"chip", role:"option",
+    onmousedown:e=>e.preventDefault(),
+    onclick:()=>{
+      const text = "@" + n + " ", v = ta.value, end = ta.selectionStart;
+      ta.value = v.slice(0, start) + text + v.slice(end);
+      const pos = start + text.length; ta.focus(); ta.setSelectionRange(pos, pos);
+      ta.dispatchEvent(new Event("input", {bubbles:true}));
+      hideMentions();
+    }}, "@" + n)));
+  if (!mentionBox.isConnected) document.body.append(mentionBox);
+  const dlg = ta.closest("dialog"); if (dlg && mentionBox.parentElement !== dlg) dlg.append(mentionBox);
+  else if (!dlg && mentionBox.parentElement !== document.body) document.body.append(mentionBox);
+  mentionBox.style.display = "flex";
+  const r = ta.getBoundingClientRect(), bh = mentionBox.offsetHeight;
+  mentionBox.style.left = Math.max(8, Math.min(r.left, innerWidth - mentionBox.offsetWidth - 8)) + "px";
+  mentionBox.style.top = (r.top - bh - 6 > 8 ? r.top - bh - 6 : r.bottom + 6) + "px";
+}
+document.addEventListener("input", e => { if (e.target?.tagName === "TEXTAREA") mentionAssist(e.target); }, true);
+document.addEventListener("keyup", e => { if (e.target?.tagName === "TEXTAREA" && /^Arrow|Home|End/.test(e.key)) mentionAssist(e.target); }, true);
+document.addEventListener("focusout", () => setTimeout(() => { if (!mentionBox.contains(document.activeElement) && document.activeElement?.tagName !== "TEXTAREA") hideMentions(); }, 150));
+addEventListener("scroll", () => { if (mentionBox.style.display === "flex") hideMentions(); }, true);
+
+/* ---- search ---- */
+function highlightText(text, q, max=160){
+  text = String(text||"").replace(/\s+/g, " ");
+  const i = text.toLowerCase().indexOf(q.toLowerCase());
+  let start = 0; if (i > 60) start = i - 50;
+  const part = (start ? "…" : "") + text.slice(start, start + max) + (text.length > start + max ? "…" : "");
+  const out = [], lower = part.toLowerCase(), ql = q.toLowerCase(); let pos = 0, j;
+  while (ql && (j = lower.indexOf(ql, pos)) !== -1){ out.push(part.slice(pos, j), h("mark", {}, part.slice(j, j + q.length))); pos = j + q.length; }
+  out.push(part.slice(pos));
+  return out;
+}
+function flashEl(id){
+  const tryIt = (n) => { const el = document.getElementById(id);
+    if (el){ el.scrollIntoView({block:"center", behavior:"smooth"}); el.classList.add("flash"); setTimeout(()=>el.classList.remove("flash"), 2200); }
+    else if (n > 0) setTimeout(()=>tryIt(n-1), 150); };
+  tryIt(10);
+}
+async function jumpTo(kind, x){
+  if (kind==="message"){
+    setTab("chat");
+    if (!S.messages.some(m=>m.id===x.id)) return toast("That message is older than what Chat shows. Here's the latest.");
+    return flashEl("m"+x.id);
+  }
+  S.chapterId = x.chapter_id;
+  await loadNotes();
+  setTab(kind==="leader" ? "sunday" : "study");
+  flashEl(kind==="leader" ? "ln"+x.id : "n"+(kind==="update" ? x.note_id : x.id));
+}
+function openSearch(){
+  const icon = { stood_out:"📖", question:"❓", crossref:"🔎", prayer:"🙏" };
+  const chRef = id => S.chapters.find(c=>c.id===id)?.reference || "";
+  const results = h("div", {class:"search-results"}, h("p", {class:"hint"}, "Search everything the class has written: notes, questions, prayer requests, chat and chapters."));
+  let timer = null, last = "";
+  const close = () => { dlg.close(); dlg.remove(); };
+  const run = async q => {
+    q = q.trim(); last = q;
+    if (q.length < 2){ results.replaceChildren(h("p", {class:"hint"}, "Type at least 2 letters.")); return; }
+    results.replaceChildren(h("p", {class:"hint"}, "Searching…"));
+    let r; try{ r = await api.search(q); }catch(e){ results.replaceChildren(h("p", {class:"error"}, e.message)); return; }
+    if (q !== last) return;                                    // a newer search is running
+    const ql = q.toLowerCase();
+    const chapters = S.chapters.filter(c=>(c.reference+" "+(c.theme||"")).toLowerCase().includes(ql)).sort(orderKey);
+    const item = (kind, x, title, meta) => h("li", {}, h("button", {type:"button", class:"result", onclick:async()=>{ close(); await jumpTo(kind, x); }},
+      h("div", {class:"result-title"}, title), h("div", {class:"result-text"}, highlightText(x.body, q)), h("div", {class:"meta"}, meta)));
+    const group = (title, list) => list.length ? [h("h3", {}, `${title} (${list.length})`), h("ul", {class:"results"}, list)] : null;
+    const blocks = [
+      chapters.length ? [h("h3", {}, `Chapters (${chapters.length})`), h("ul", {class:"results"}, chapters.map(c => h("li", {},
+        h("button", {type:"button", class:"result", onclick:()=>{ close(); openChapter(c.id); }},
+          h("div", {class:"result-title"}, "📅 ", highlightText(c.reference, q)), c.theme ? h("div", {class:"result-text"}, c.theme) : null,
+          h("div", {class:"meta"}, c.week_of ? fmtWeek(c.week_of) : "Not scheduled")))))] : null,
+      group("Notes", r.notes.filter(n=>shown(n.section)).map(n => item("note", n, `${icon[n.section]||"📝"} ${chRef(n.chapter_id)}`, `${n.author_name} · ${when(n.created_at)}`))),
+      group("Prayer updates", r.updates.map(u => item("update", u, `🙏 Update · ${chRef(u.chapter_id)}`, `${u.author_name} · ${when(u.created_at)}`))),
+      chatOn() ? group("Chat", r.messages.map(m => item("message", m, "💬 Chat", `${m.author_name} · ${when(m.created_at)}`))) : null,
+      group("🔒 Leader notes", r.leader.map(n => item("leader", n, `🔒 ${chRef(n.chapter_id)}`, `${n.author_name} · ${when(n.created_at)}`))),
+    ].filter(Boolean);
+    results.replaceChildren(...(blocks.length ? blocks.flat() : [h("p", {class:"hint"}, `Nothing found for “${q}”.`)]));
+  };
+  const input = h("input", {type:"search", placeholder:"Search notes, chat, prayer requests…", "aria-label":"Search", enterkeyhint:"search",
+    oninput:e=>{ clearTimeout(timer); const v=e.target.value; timer=setTimeout(()=>run(v), 300); },
+    onkeydown:e=>{ if (e.key==="Enter"){ e.preventDefault(); clearTimeout(timer); run(e.target.value); } }});
+  const dlg = h("dialog", {class:"search-dlg"}, h("h2", {}, "🔍 Search"), input, results);
+  document.body.append(dlg); dlg.showModal();
+  input.focus();                                   // right away, so phones open the keyboard
+  setTimeout(()=>{ if (document.activeElement !== input) input.focus(); }, 50);
+}
+
+/* ---- text size and light/dark ---- */
+const TEXT_SIZES = [["normal","A","Normal"],["large","A+","Large"],["xlarge","A++","Extra large"]];
+const THEMES = [["auto","Auto"],["light","Light"],["dark","Dark"]];
+const getPref = (k, d) => { try{ return localStorage.getItem(k) || d; }catch{ return d; } };
+function applyAppearance(){
+  const size = getPref("text-size", "normal"), theme = getPref("theme", "auto");
+  document.documentElement.style.fontSize = {normal:"17px", large:"19.5px", xlarge:"22px"}[size] || "17px";
+  const dark = theme==="dark" || (theme==="auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.classList.toggle("dark", dark);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#1a3a31" : "#2f5d50");
+}
+matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", applyAppearance);
+function appearanceBox(){
+  const seg = (key, options, current, labelFor) => h("div", {class:"seg", role:"group"}, options.map(([v, short, long]) =>
+    h("button", {type:"button", class: v===current ? "on" : "", "aria-pressed":String(v===current), title: long||short,
+      style: key==="text-size" ? `font-size:${{normal:".9rem", large:"1.05rem", xlarge:"1.2rem"}[v]}` : null,
+      onclick:e=>{ try{ localStorage.setItem(key, v); }catch{} applyAppearance();
+        e.currentTarget.parentElement.querySelectorAll("button").forEach(b=>{ b.classList.toggle("on", b===e.currentTarget); b.setAttribute("aria-pressed", String(b===e.currentTarget)); }); }},
+      labelFor ? labelFor(v, short, long) : short)));
+  return h("div", {class:"appearance"},
+    h("div", {class:"field-label"}, "Text size"),
+    seg("text-size", TEXT_SIZES, getPref("text-size","normal"), (v, short, long) => long),
+    h("div", {class:"field-label", style:"margin-top:.7rem"}, "Appearance"),
+    seg("theme", THEMES.map(([v,l])=>[v,l]), getPref("theme","auto")),
+    h("p", {class:"meta", style:"margin-top:.3rem"}, "Auto follows your phone or computer's light/dark setting. These choices are just for this device."));
 }
 
 /* ---- notifications ---- */
@@ -1880,6 +2136,7 @@ async function openSettings(){
       }},
       h("h2", {}, "⚙ Settings"),
       h("p", {class:"meta"}, `Signed in as ${S.me.display_name}${L ? " (leader)" : ""}`),
+      appearanceBox(),
       h("label", {class:"field"}, "My Bible translation (for “Read” buttons)",
         h("select", {onchange:e=>{ try{ e.target.value ? localStorage.setItem("my-bible", e.target.value) : localStorage.removeItem("my-bible"); }catch{}
             if (e.target.value) api.savePrefs({bible:e.target.value}).catch(()=>{}); render(); }},
