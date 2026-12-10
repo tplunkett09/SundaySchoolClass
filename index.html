@@ -179,6 +179,11 @@ body.present .verse{font-size:1rem}
 .dlg-x:focus{outline:none}
 .dlg-x:focus-visible{outline:2px solid var(--accent)}
 dialog{max-height:calc(100dvh - 2rem);overflow:auto}
+.push-card{max-width:728px;margin:.8rem auto 0;background:#fffdf9;border:1px solid #d4e4dc;border-left:4px solid var(--accent);border-radius:12px;
+  padding:.7rem .9rem;display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;justify-content:space-between;box-shadow:0 2px 8px rgba(0,0,0,.05)}
+@media (max-width:760px){ .push-card{margin:.8rem 1rem 0} }
+.push-card-text{flex:1 1 16rem;font-size:.92rem}
+.push-card-btns{display:flex;gap:.4rem;align-items:center;flex-wrap:wrap}
 .pill.gold{background:#fbefd2;color:#7a5600}
 .readrow{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.8rem 0 .4rem}
 .readrow a.btn{text-decoration:none}
@@ -268,7 +273,7 @@ const CONFIG = {
 /* ================================================================ */
 
 /* Build info: shown at the bottom of every page and in Settings */
-const APP_VERSION = "2.8";
+const APP_VERSION = "2.9";
 const APP_BUILD_DATE = "2026-12-09";
 const DB_VERSION_NEEDED = 14;      // the last upgrade-N.sql this page expects
 
@@ -837,7 +842,8 @@ function header(){
         h("button", {class:"who", onclick:openSettings, title:"Settings and sign out"}, "⚙ " + S.me.display_name + (S.me.is_leader ? " · Leader" : ""))),
       h("nav", {class:"tabs"}, tab("study","Study"), chatOn() ? tab("chat","Chat", S.unread) : null, tab("sunday","Sunday"), tab("schedule","Schedule"))),
     DEMO ? h("div", {class:"demo"}, "Demo mode: posts are saved in this browser only. Add your Supabase keys to go live.") : null,
-    !canPost() ? h("div", {class:"demo"}, "A class leader has paused your posting. You can still read everything.") : null];
+    !canPost() ? h("div", {class:"demo"}, "A class leader has paused your posting. You can still read everything.") : null,
+    pushPromptCard()];
 }
 function setTab(t){
   S.tab=t; if (t==="chat"){ S.unread=0; S.stickBottom=true; }
@@ -1405,6 +1411,35 @@ function printReport(c, pick){
 }
 window.addEventListener("afterprint", ()=>document.body.classList.remove("printing"));
 
+/* ---- "turn on notifications?" card shown after joining ---- */
+const PROMPT_EVERY = 5;   // launches before the card comes back after "Not now"
+function pushPromptState(){ try{ return JSON.parse(localStorage.getItem("push-prompt") || "{}"); }catch{ return {}; } }
+function savePushPrompt(o){ try{ localStorage.setItem("push-prompt", JSON.stringify(o)); }catch{} }
+function pushPromptInfo(){
+  if (!S.me || S.present || S.promptHiddenThisVisit) return null;
+  const st = pushPromptState();
+  if (st.never) return null;
+  if (st.dismissedAt != null && launchCount() - st.dismissedAt < PROMPT_EVERY) return null;
+  const needsHomeScreen = isIOS && !isStandalone() && !pushSupported();
+  if (!needsHomeScreen && (!pushSupported() || Notification.permission !== "default")) return null;   // on, blocked, or unsupported
+  return { needsHomeScreen, again: st.dismissedAt != null };
+}
+function pushPromptCard(){
+  const info = pushPromptInfo(); if (!info) return null;
+  const later = () => { savePushPrompt({ ...pushPromptState(), dismissedAt: launchCount() }); S.promptHiddenThisVisit = true; render(); };
+  const never = () => { savePushPrompt({ ...pushPromptState(), never: true }); S.promptHiddenThisVisit = true; render();
+    toast("Okay, we won't ask again. You can turn on notifications anytime in ⚙ Settings."); };
+  return h("div", {class:"push-card", role:"region", "aria-label":"Notifications"},
+    h("div", {class:"push-card-text"}, info.needsHomeScreen
+      ? [h("strong", {}, "🔔 Want notifications on this device? "), "On iPhone and iPad they work from the Home Screen app: tap Share ⬆️, then ",
+         h("strong", {}, "Add to Home Screen"), ", and open the class from the new icon."]
+      : [h("strong", {}, "🔔 Get notified "), "when there's a new chat message, question for Sunday or prayer request. You choose which ones."]),
+    h("div", {class:"push-card-btns"},
+      info.needsHomeScreen ? null : h("button", {class:"btn small", onclick:async()=>{ S.promptHiddenThisVisit = true; await enablePush(); render(); }}, "Turn on"),
+      h("button", {class:"btn ghost small", onclick:later}, info.needsHomeScreen ? "Got it" : "Not now"),
+      info.again ? h("button", {class:"linkish small", onclick:never}, "Never") : null));
+}
+
 /* ---- notifications ---- */
 async function drawPushBox(){
   const box = $("#pushBox"); if (!box) return;
@@ -1909,7 +1944,10 @@ async function refreshPushSubscription(){
     const j = sub.toJSON(); await api.savePush(j.endpoint, j.keys.p256dh, j.keys.auth, deviceLabel());
   }catch{}
 }
+let launchCounted = false;
+const launchCount = () => { try{ return Number(localStorage.getItem("launch-count")) || 0; }catch{ return 0; } };
 async function start(){
+  if (!launchCounted){ launchCounted = true; try{ localStorage.setItem("launch-count", String(launchCount() + 1)); }catch{} }
   applyPrefs();
   refreshPushSubscription();
   if (!subscribed){ api.subscribe(onChange); subscribed = true; }
