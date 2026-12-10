@@ -167,6 +167,12 @@ body.present .verse{font-size:1rem}
 .history li{padding:.4rem 0}
 .link-code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:2rem;font-weight:700;letter-spacing:.15em;text-align:center;background:var(--accent-soft);color:var(--accent);border-radius:12px;padding:.6rem;margin:.4rem 0}
 .code-input{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:1.4rem;letter-spacing:.12em;text-transform:uppercase;text-align:center}
+.share-preview{white-space:pre-wrap;background:#eef5f1;border:1px solid #d4e4dc;border-radius:12px;padding:.6rem .8rem;margin:.6rem 0;font-size:.95rem;max-height:12rem;overflow:auto}
+.push-box{background:#f7f3ec;border:1px solid var(--line);border-radius:12px;padding:.7rem .85rem;margin:.9rem 0}
+.push-box h3{margin-bottom:.3rem}
+.push-on{font-weight:600;color:#1d6b3b;margin:.2rem 0 .4rem}
+.push-prefs .check{margin:.3rem 0;font-size:.92rem}
+.push-btns{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin-top:.5rem}
 .pill.gold{background:#fbefd2;color:#7a5600}
 .readrow{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.8rem 0 .4rem}
 .readrow a.btn{text-decoration:none}
@@ -256,11 +262,27 @@ const CONFIG = {
 /* ================================================================ */
 
 /* Build info: shown at the bottom of every page and in Settings */
-const APP_VERSION = "2.5";
+const APP_VERSION = "2.7";
 const APP_BUILD_DATE = "2026-12-09";
-const DB_VERSION_NEEDED = 13;      // the last upgrade-N.sql this page expects
+const DB_VERSION_NEEDED = 14;      // the last upgrade-N.sql this page expects
 
 const DEMO = /YOUR-PROJECT-ID/.test(CONFIG.SUPABASE_URL);
+
+/* Notifications (Web Push). This public key is safe to share; its private half lives only in Supabase. */
+const VAPID_PUBLIC_KEY = "BOHyNuHSpGQa-uX6EyQCsZajFCOxFctAEPqHfqJi38ZXKsKQJsuX6Z6w5pyliaL12b7eszKA777vYbhPg2kh6AI";
+const PUSH_TYPES = [["chat","💬 Chat messages"],["question","❓ New questions for Sunday"],["prayer","🙏 Prayer requests & updates"],
+  ["weekly","📖 Sunday chapter post"],["notes","📝 Other notes (What stood out, cross-references)"]];
+const PUSH_DEFAULTS = {chat:true, question:true, prayer:true, weekly:true, notes:false};
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const isStandalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const pushSupported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+let swReg = null;
+async function registerSW(){
+  if (!("serviceWorker" in navigator) || location.protocol === "file:") return null;
+  try{ swReg = await navigator.serviceWorker.register("sw.js"); }catch{ swReg = null; }
+  return swReg;
+}
+const b64uBytes = s => { s=s.replace(/-/g,"+").replace(/_/g,"/"); const b=atob(s+"===".slice((s.length+3)%4)); return Uint8Array.from(b, c=>c.charCodeAt(0)); };
 
 /* Device-link QR codes look like  .../#link=CODE */
 const LINK_CODE = (() => {
@@ -480,6 +502,10 @@ function supabaseApi(){
       return (me = ok(await sb.rpc("use_link_code", { p_code:code, p_label:deviceLabel() })));
     },
     createLinkCode: async () => ok(await sb.rpc("create_link_code")),
+    savePush: async (endpoint, p256dh, auth, label) => ok(await sb.rpc("save_push_subscription", { p_endpoint:endpoint, p_p256dh:p256dh, p_auth:auth, p_label:label })),
+    removePush: async endpoint => ok(await sb.rpc("remove_push_subscription", { p_endpoint:endpoint })),
+    setPushPrefs: async p => ok(await sb.rpc("set_push_prefs", { p })),
+    testPush: async () => ok(await sb.rpc("test_push")),
     myDevices: async () => ok(await sb.rpc("my_devices")),
     removeDevice: async id => ok(await sb.rpc("remove_my_device", { p_device:id })),
     async savePrefs(p){ await sb.rpc("set_my_prefs", { p_bible:p.bible ?? null, p_preview:p.preview ?? null }); },
@@ -645,6 +671,9 @@ function demoApi(){
     nameHistory: async () => copy(db.nameHistory||[]),
     async linkDevice(){ throw new Error("Linking devices works on the live site (demo mode keeps everything in one browser)."); },
     createLinkCode: async () => "DEMO1234",
+    async savePush(){}, async removePush(){},
+    async setPushPrefs(p){ db.me.push_prefs = {...(db.me.push_prefs||PUSH_DEFAULTS), ...p}; save(); },
+    testPush: async () => -2,
     myDevices: async () => [{device_uid:"me", label:"First device you joined on", added:new Date().toISOString(), is_first:true, is_this:true}],
     async removeDevice(){},
     async savePrefs(p){ if (p.bible) db.me.pref_bible=p.bible; if (p.preview) db.me.pref_preview=p.preview; save(); },
@@ -1370,6 +1399,80 @@ function printReport(c, pick){
 }
 window.addEventListener("afterprint", ()=>document.body.classList.remove("printing"));
 
+/* ---- notifications ---- */
+async function drawPushBox(){
+  const box = $("#pushBox"); if (!box) return;
+  const title = h("h3", {}, "🔔 Notifications");
+  const prefsUi = () => {
+    if (!S.me.push_prefs && !DEMO) return h("p", {class:"hint"}, "Choosing what to be notified about needs upgrade-14-notifications.sql in Supabase.");
+    const prefs = {...PUSH_DEFAULTS, ...(S.me.push_prefs||{})};
+    return h("div", {class:"push-prefs"},
+      h("p", {class:"meta"}, "Notify me about (on all my devices):"),
+      PUSH_TYPES.filter(([k]) => k!=="chat" || chatOn()).map(([k,label]) => h("label", {class:"check"},
+        h("input", {type:"checkbox", checked:prefs[k]!==false, onchange:async e=>{
+          const v = e.target.checked;
+          try{ await api.setPushPrefs({[k]:v}); S.me.push_prefs = {...prefs, [k]:v}; }catch(err){ toast(err.message); e.target.checked = !v; }
+        }}), " ", label)));
+  };
+  if (!pushSupported()){
+    box.replaceChildren(title, isIOS && !isStandalone()
+      ? h("p", {class:"hint"}, "On iPhone or iPad, notifications only work from the Home Screen app: tap Share ⬆️ → ", h("strong", {}, "Add to Home Screen"),
+          ", open the class from the new icon, then come back here to turn them on. (Needs iOS 16.4 or later.)")
+      : h("p", {class:"hint"}, "This browser can't show notifications. Chrome, Edge, Firefox or Safari can."));
+    return;
+  }
+  if (Notification.permission === "denied"){
+    box.replaceChildren(title, h("p", {class:"hint"}, isIOS
+      ? "Notifications are turned off for this app. Turn them on in your iPhone or iPad's Settings → Notifications → Sunday School."
+      : "Notifications are blocked for this site. Allow them in your browser's site settings (the 🔒 icon by the address), then come back here."));
+    return;
+  }
+  let sub = null;
+  try{ const reg = swReg || await registerSW(); sub = reg ? await reg.pushManager.getSubscription() : null; }catch{}
+  if (!sub){
+    box.replaceChildren(title,
+      h("p", {class:"hint"}, "Get a notification on this device when there's something new."),
+      h("button", {type:"button", class:"btn wide", onclick:enablePush}, "🔔 Turn on notifications on this device"),
+      prefsUi());
+    return;
+  }
+  box.replaceChildren(title,
+    h("p", {class:"push-on"}, "✅ Notifications are on for this device."),
+    prefsUi(),
+    h("div", {class:"push-btns"},
+      h("button", {type:"button", class:"btn ghost small", onclick:async()=>{
+        try{
+          const n = await api.testPush();
+          toast(n===-2 ? "Notifications work on the live site (not in demo mode)."
+            : n===-1 ? "The notification sender isn't set up yet. A leader needs to finish NOTIFICATIONS-SETUP.md."
+            : n===0 ? "No devices found. Try turning notifications off and on again."
+            : "Test sent! It should arrive in a few seconds.");
+        }catch(e){ toast(/test_push/.test(e.message) ? "Run upgrade-14-notifications.sql in Supabase first." : e.message); }
+      }}, "Send me a test"),
+      h("button", {type:"button", class:"linkish small danger", onclick:async()=>{
+        try{ const j = sub.toJSON(); await sub.unsubscribe(); await api.removePush(j.endpoint).catch(()=>{}); toast("Notifications turned off on this device"); }
+        catch(e){ toast(e.message); }
+        drawPushBox();
+      }}, "Turn off on this device")));
+}
+async function enablePush(){
+  try{
+    const perm = await Notification.requestPermission();      // must come straight from the tap
+    if (perm !== "granted"){ toast("Notifications weren't allowed."); return drawPushBox(); }
+    const reg = swReg || await registerSW();
+    if (!reg) throw new Error("Couldn't start notifications. Make sure sw.js was uploaded with the site.");
+    await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly:true, applicationServerKey:b64uBytes(VAPID_PUBLIC_KEY) });
+    const j = sub.toJSON();
+    await api.savePush(j.endpoint, j.keys.p256dh, j.keys.auth, deviceLabel());
+    toast("🔔 Notifications are on");
+  }catch(e){
+    toast(/save_push_subscription/.test(e.message) ? "Run upgrade-14-notifications.sql in Supabase first." : e.message);
+  }
+  drawPushBox();
+}
+
 /* ---- my devices / link another device ---- */
 async function openDevices(){
   const dlg = h("dialog", {class:"qr-dlg"}); document.body.append(dlg); dlg.showModal();
@@ -1459,7 +1562,33 @@ async function run(fn, after){ try{ await fn(); if (after) await after(); render
 
 function postNote(chapterId, section, key){
   const body = (S.drafts[key]||"").trim(); if (!body) return;
-  run(async()=>{ await api.addNote({chapter_id:chapterId, section, body}); S.drafts[key]=""; }, loadNotes);
+  run(async()=>{ await api.addNote({chapter_id:chapterId, section, body}); S.drafts[key]=""; }, async()=>{
+    await loadNotes();
+    if (section==="stood_out") offerShareToChat(chapterId, body);
+  });
+}
+/* After posting in "What stood out", offer to share it in the chat too */
+function offerShareToChat(chapterId, body){
+  if (!chatOn() || !canPost()) return;
+  let skip = false; try{ skip = localStorage.getItem("ask-share-stood-out")==="no"; }catch{}
+  if (skip) return;
+  const c = S.chapters.find(x=>x.id===chapterId);
+  const text = `📖 What stood out to me${c ? " in " + c.reference : ""}:\n${body}`;
+  const close = () => { dlg.close(); dlg.remove(); };
+  const remember = () => { if (dlg.querySelector("#noAsk")?.checked){ try{ localStorage.setItem("ask-share-stood-out","no"); }catch{} } };
+  const dlg = h("dialog", {class:"share-dlg"},
+    h("h2", {}, "💬 Share it in the chat?"),
+    h("p", {class:"hint"}, "Your post is saved under What stood out. Want to start a conversation about it in Chat too?"),
+    h("div", {class:"share-preview"}, text),
+    h("label", {class:"check"}, h("input", {type:"checkbox", id:"noAsk"}), " Don't ask me again"),
+    h("div", {class:"dlg-actions"},
+      h("button", {class:"btn ghost", onclick:()=>{ remember(); close(); }}, "Not now"),
+      h("button", {class:"btn", onclick:async()=>{
+        remember(); close();
+        try{ await api.addMessage({ body:text, photo_url:null, reply_to:null }); await loadMessages(); render(); toast("Shared in Chat 💬"); }
+        catch(e){ toast(e.message); }
+      }}, "💬 Share in chat")));
+  document.body.append(dlg); dlg.showModal();
 }
 function setHidden(type, x){
   const what = type==="note" ? "note" : "message";
@@ -1550,6 +1679,11 @@ async function openSettings(){
       h("label", {class:"field"}, "Verse previews (free translations)",
         h("select", {onchange:e=>{ try{ localStorage.setItem("preview-bible", e.target.value); }catch{} api.savePrefs({preview:e.target.value}).catch(()=>{}); render(); }},
           Object.entries(PREVIEW_BIBLES).map(([k,label]) => h("option", {value:k, selected:previewTr()===k}, label)))),
+      h("div", {class:"push-box", id:"pushBox"}, h("p", {class:"hint"}, "Checking notifications…")),
+      chatOn() ? h("label", {class:"check"},
+        h("input", {type:"checkbox", checked:(()=>{ try{ return localStorage.getItem("ask-share-stood-out")!=="no"; }catch{ return true; } })(),
+          onchange:e=>{ try{ e.target.checked ? localStorage.removeItem("ask-share-stood-out") : localStorage.setItem("ask-share-stood-out","no"); }catch{} }}),
+        " Ask to share “What stood out” posts in Chat") : null,
       h("button", {type:"button", class:"btn ghost wide", onclick:()=>{ close(); openDevices(); }}, "📲 My devices · use on another device"),
       h("button", {type:"button", class:"btn ghost wide", onclick:()=>{ close(); openQr(); }}, "📱 Invite QR code"),
       !L ? h("p", {class:"version left"}, `Site version ${APP_VERSION} (${APP_BUILD_DATE})`) : null,
@@ -1582,6 +1716,7 @@ async function openSettings(){
         h("button", {type:"button", class:"btn ghost", onclick:close}, L && !S.optionsMissing ? "Cancel" : "Close"),
         L && !S.optionsMissing ? h("button", {class:"btn"}, "Save") : null)));
   document.body.append(dlg); dlg.showModal();
+  drawPushBox();
   if (L && !S.optionsMissing){
     api.dbVersion().then(v => {
       const el = $("#dbStatus"); if (!el) return;
@@ -1760,14 +1895,28 @@ function applyPrefs(){
   }catch{}
 }
 let subscribed = false;
+async function refreshPushSubscription(){
+  try{
+    if (!pushSupported() || Notification.permission !== "granted") return;
+    const reg = swReg || await registerSW(); if (!reg) return;
+    const sub = await reg.pushManager.getSubscription(); if (!sub) return;
+    const j = sub.toJSON(); await api.savePush(j.endpoint, j.keys.p256dh, j.keys.auth, deviceLabel());
+  }catch{}
+}
 async function start(){
   applyPrefs();
+  refreshPushSubscription();
   if (!subscribed){ api.subscribe(onChange); subscribed = true; }
   await Promise.all([loadChapters(), loadSkips(), loadOptions(), loadMembers()]);
   await Promise.all([loadNotes(), loadMessages()]);
   render();
 }
+window.addEventListener("hashchange", () => {          // tapping a notification can switch tabs
+  const t = location.hash.slice(1);
+  if (S.me && ["study","chat","sunday","schedule"].includes(t) && t !== S.tab) setTab(t);
+});
 (async function boot(){
+  registerSW();
   try{
     if (!DEMO) await loadScript("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2");
     api = DEMO ? demoApi() : supabaseApi();
