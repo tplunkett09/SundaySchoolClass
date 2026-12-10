@@ -167,6 +167,7 @@ body.present .verse{font-size:1rem}
 .history li{padding:.4rem 0}
 .link-code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:2rem;font-weight:700;letter-spacing:.15em;text-align:center;background:var(--accent-soft);color:var(--accent);border-radius:12px;padding:.6rem;margin:.4rem 0}
 .code-input{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:1.4rem;letter-spacing:.12em;text-transform:uppercase;text-align:center}
+.share-preview{white-space:pre-wrap;background:#eef5f1;border:1px solid #d4e4dc;border-radius:12px;padding:.6rem .8rem;margin:.6rem 0;font-size:.95rem;max-height:12rem;overflow:auto}
 .pill.gold{background:#fbefd2;color:#7a5600}
 .readrow{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.8rem 0 .4rem}
 .readrow a.btn{text-decoration:none}
@@ -256,7 +257,7 @@ const CONFIG = {
 /* ================================================================ */
 
 /* Build info: shown at the bottom of every page and in Settings */
-const APP_VERSION = "2.5";
+const APP_VERSION = "2.6";
 const APP_BUILD_DATE = "2026-12-09";
 const DB_VERSION_NEEDED = 13;      // the last upgrade-N.sql this page expects
 
@@ -1459,7 +1460,33 @@ async function run(fn, after){ try{ await fn(); if (after) await after(); render
 
 function postNote(chapterId, section, key){
   const body = (S.drafts[key]||"").trim(); if (!body) return;
-  run(async()=>{ await api.addNote({chapter_id:chapterId, section, body}); S.drafts[key]=""; }, loadNotes);
+  run(async()=>{ await api.addNote({chapter_id:chapterId, section, body}); S.drafts[key]=""; }, async()=>{
+    await loadNotes();
+    if (section==="stood_out") offerShareToChat(chapterId, body);
+  });
+}
+/* After posting in "What stood out", offer to share it in the chat too */
+function offerShareToChat(chapterId, body){
+  if (!chatOn() || !canPost()) return;
+  let skip = false; try{ skip = localStorage.getItem("ask-share-stood-out")==="no"; }catch{}
+  if (skip) return;
+  const c = S.chapters.find(x=>x.id===chapterId);
+  const text = `📖 What stood out to me${c ? " in " + c.reference : ""}:\n${body}`;
+  const close = () => { dlg.close(); dlg.remove(); };
+  const remember = () => { if (dlg.querySelector("#noAsk")?.checked){ try{ localStorage.setItem("ask-share-stood-out","no"); }catch{} } };
+  const dlg = h("dialog", {class:"share-dlg"},
+    h("h2", {}, "💬 Share it in the chat?"),
+    h("p", {class:"hint"}, "Your post is saved under What stood out. Want to start a conversation about it in Chat too?"),
+    h("div", {class:"share-preview"}, text),
+    h("label", {class:"check"}, h("input", {type:"checkbox", id:"noAsk"}), " Don't ask me again"),
+    h("div", {class:"dlg-actions"},
+      h("button", {class:"btn ghost", onclick:()=>{ remember(); close(); }}, "Not now"),
+      h("button", {class:"btn", onclick:async()=>{
+        remember(); close();
+        try{ await api.addMessage({ body:text, photo_url:null, reply_to:null }); await loadMessages(); render(); toast("Shared in Chat 💬"); }
+        catch(e){ toast(e.message); }
+      }}, "💬 Share in chat")));
+  document.body.append(dlg); dlg.showModal();
 }
 function setHidden(type, x){
   const what = type==="note" ? "note" : "message";
@@ -1550,6 +1577,10 @@ async function openSettings(){
       h("label", {class:"field"}, "Verse previews (free translations)",
         h("select", {onchange:e=>{ try{ localStorage.setItem("preview-bible", e.target.value); }catch{} api.savePrefs({preview:e.target.value}).catch(()=>{}); render(); }},
           Object.entries(PREVIEW_BIBLES).map(([k,label]) => h("option", {value:k, selected:previewTr()===k}, label)))),
+      chatOn() ? h("label", {class:"check"},
+        h("input", {type:"checkbox", checked:(()=>{ try{ return localStorage.getItem("ask-share-stood-out")!=="no"; }catch{ return true; } })(),
+          onchange:e=>{ try{ e.target.checked ? localStorage.removeItem("ask-share-stood-out") : localStorage.setItem("ask-share-stood-out","no"); }catch{} }}),
+        " Ask to share “What stood out” posts in Chat") : null,
       h("button", {type:"button", class:"btn ghost wide", onclick:()=>{ close(); openDevices(); }}, "📲 My devices · use on another device"),
       h("button", {type:"button", class:"btn ghost wide", onclick:()=>{ close(); openQr(); }}, "📱 Invite QR code"),
       !L ? h("p", {class:"version left"}, `Site version ${APP_VERSION} (${APP_BUILD_DATE})`) : null,
