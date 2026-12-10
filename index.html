@@ -217,6 +217,17 @@ html.dark .mention.me{background:#3d3220;color:#f0cf86}
 .compose-row textarea{min-width:0}
 .compose-row > .btn,.compose-row > .mic,.compose-row > .photo{flex:none}
 @media (max-width:520px){ .compose-row > .btn{padding:.6rem .75rem} .compose-row{gap:.35rem} .who-role{display:none} }
+.wait-banner{max-width:728px;margin:.8rem auto 0;background:#fbefd2;color:#5c4200;border-radius:12px;padding:.6rem .9rem;display:flex;gap:.6rem;align-items:center;justify-content:space-between;flex-wrap:wrap;font-weight:600}
+@media (max-width:760px){ .wait-banner{margin:.8rem 1rem 0} }
+html.dark .wait-banner{background:#3d3220;color:#f0cf86}
+.wait-note{background:#fbefd2;color:#5c4200;border-radius:10px;padding:.45rem .7rem;font-weight:600;font-size:.9rem}
+html.dark .wait-note{background:#3d3220;color:#f0cf86}
+.member.waiting{background:rgba(242,196,109,.12);border-radius:10px;padding:.6rem;margin:.2rem 0}
+.wait-card{max-width:520px}
+.wait-thread{max-height:45vh;overflow:auto;margin:.8rem 0;padding:.2rem}
+.wait-thread .msg{margin-right:1.5rem}
+.wait-thread .msg.mine{margin-left:1.5rem;margin-right:0}
+label.wait-switch{margin:.8rem 0}
 .pill.gold{background:#fbefd2;color:#7a5600}
 .readrow{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.8rem 0 .4rem}
 .readrow a.btn{text-decoration:none}
@@ -357,9 +368,9 @@ const CONFIG = {
 /* ================================================================ */
 
 /* Build info: shown at the bottom of every page and in Settings */
-const APP_VERSION = "3.2";
-const APP_BUILD_DATE = "2026-12-09";
-const DB_VERSION_NEEDED = 15;      // the last upgrade-N.sql this page expects
+const APP_VERSION = "3.3";
+const APP_BUILD_DATE = "2026-12-10";
+const DB_VERSION_NEEDED = 16;      // the last upgrade-N.sql this page expects
 
 const DEMO = /YOUR-PROJECT-ID/.test(CONFIG.SUPABASE_URL);
 
@@ -650,6 +661,9 @@ function supabaseApi(){
     updateLeaderNote: async (id, body) => ok(await sb.from("leader_notes").update({ body }).eq("id", id)),
     deleteLeaderNote: async id => ok(await sb.from("leader_notes").delete().eq("id", id)),
     invitePasscode: async () => ok(await sb.rpc("invite_passcode")),
+    waitingThread: async memberId => ok(await sb.from("waiting_messages").select("*").eq("member_id", memberId).order("created_at")),
+    sendWaiting: async (memberId, body) => ok(await sb.from("waiting_messages").insert({ member_id:memberId, body })),
+    setApproval: async (id, status) => ok(await sb.rpc("set_approval", { p_user:id, p_status:status })),
     renameMember: async (id, name) => ok(await sb.rpc("rename_member", { p_user:id, p_name:name })),
     mergeMembers: async (from, to) => ok(await sb.rpc("merge_members", { p_from:from, p_to:to })),
     async nameHistory(){ const { data, error } = await sb.from("member_name_history").select("*").order("changed_at", {ascending:false}); if (error) throw error; return data; },
@@ -682,7 +696,7 @@ function supabaseApi(){
     },
     subscribe(cb){
       const ch = sb.channel("class-live");
-      for (const t of ["chapters","notes","messages","reactions","skipped_sundays","class_options","chapter_reads","note_updates","leader_notes"])
+      for (const t of ["chapters","notes","messages","reactions","skipped_sundays","class_options","chapter_reads","note_updates","leader_notes","waiting_messages"])
         ch.on("postgres_changes", { event:"*", schema:"public", table:t }, p => cb(t, p));
       ch.subscribe();
     },
@@ -696,6 +710,7 @@ function demoApi(){
   db.options ||= { hidden_sections:[], chat_enabled:true, notify_sections:["question","prayer","stood_out","crossref"], notify_chat:false, notify_weekly:true };
   db.options.bible_version ??= "NIV";
   db.options.members_present_print ??= false;
+  db.options.require_approval ??= false;
   const listeners = [];
   const save = () => { try{ localStorage.setItem(KEY, JSON.stringify(db)); }catch{} };
   const emit = (t, p) => { save(); listeners.forEach(cb => cb(t, p)); };
@@ -742,12 +757,25 @@ function demoApi(){
     };
   }
   const me = () => db.me;
+  function demoMembers(){
+    db.members ||= [
+      {user_id:"u1", display_name:"Linda R.", is_leader:false, removed:false, joined_at:new Date(Date.now()-9e8).toISOString(), last_active:new Date(Date.now()-2e7).toISOString()},
+      {user_id:"u2", display_name:"Tom B.", is_leader:false, removed:false, joined_at:new Date(Date.now()-8e8).toISOString(), last_active:new Date(Date.now()-9e7).toISOString()},
+      {user_id:"u3", display_name:"Mark S.", is_leader:false, removed:false, joined_at:new Date(Date.now()-7e8).toISOString(), last_active:new Date(Date.now()-1e7).toISOString()},
+    ];
+    if (!db.demoWaiting){                         // a pretend newcomer, so leaders can try the waiting room in demo mode
+      db.demoWaiting = true;
+      db.members.push({user_id:"u5", display_name:"Jordan K.", is_leader:false, removed:false, approval:"pending", joined_at:new Date(Date.now()-36e5).toISOString(), last_active:new Date(Date.now()-3e6).toISOString()});
+      (db.waiting ||= []).push({id:nid(), member_id:"u5", body:"Hi! Linda invited me. Is it okay if I join?", author_id:"u5", author_name:"Jordan K.", created_at:new Date(Date.now()-3e6).toISOString()});
+    }
+    save();
+  }
   return {
     async restore(){ return db.me; },
     async join(name, code, leader){
       if (code.trim().toLowerCase()!=="demo") throw new Error("Wrong class passcode. In demo mode it's: demo");
       if (leader && leader.trim().toLowerCase()!=="leader") throw new Error("Wrong leader code. In demo mode it's: leader");
-      db.me = { user_id:"me", display_name:name.trim(), is_leader:!!leader }; save(); return db.me;
+      db.me = { user_id:"me", display_name:name.trim(), is_leader:!!leader, approval: (!leader && db.options?.require_approval) ? "pending" : "active" }; save(); return db.me;
     },
     async leave(){ db.me=null; save(); },
     chapters: async () => copy([...db.chapters].sort((a,b)=>(b.week_of||"").localeCompare(a.week_of||"") || b.id-a.id)),
@@ -785,6 +813,15 @@ function demoApi(){
       emit("class_options");
     },
     nameHistory: async () => copy(db.nameHistory||[]),
+    waitingThread: async id => copy((db.waiting||[]).filter(w=>w.member_id===id)),
+    async sendWaiting(id, body){ (db.waiting||=[]).push({id:nid(), member_id:id, body, author_id:me().user_id, author_name:me().display_name, created_at:now()}); emit("waiting_messages"); },
+    async setApproval(id, status){
+      if (id==="me") throw new Error("You can't change your own access.");
+      const m = (db.members||[]).find(x=>x.user_id===id); if (!m) return;
+      if (status==="active"){ m.approval="active"; m.removed=false; (db.waiting||=[]).push({id:nid(), member_id:id, body:"✅ You're in! Welcome to the class.", author_id:"me", author_name:me().display_name, created_at:now()}); }
+      if (status==="blocked"){ m.approval="blocked"; m.removed=true; m.is_leader=false; }
+      emit("class_options");
+    },
     async linkDevice(){ throw new Error("Linking devices works on the live site (demo mode keeps everything in one browser)."); },
     createLinkCode: async () => "DEMO1234",
     async search(q){
@@ -811,12 +848,13 @@ function demoApi(){
     async editMessage(id, body){ const m=db.messages.find(x=>x.id===id); if (m){ m.body=body; m.edited_at=now(); } emit("messages"); },
     reads: async cid => copy((db.reads||=[]).filter(r=>r.chapter_id===cid)),
     async setRead(cid, on){ db.reads ||= []; db.reads = db.reads.filter(r=>!(r.chapter_id===cid && r.user_id===me().user_id)); if (on) db.reads.push({chapter_id:cid, user_id:me().user_id}); emit("chapter_reads"); },
-    memberNames: async () => [{user_id:"me", display_name:me().display_name}, {user_id:"u1", display_name:"Linda R."}, {user_id:"u2", display_name:"Tom B."}, {user_id:"u3", display_name:"Mark S."}],
+    memberNames: async () => { demoMembers(); return copy([{user_id:"me", display_name:me().display_name, approval:"active"}, ...db.members.filter(m=>!m.removed)]); },
     noteUpdates: async ids => copy((db.updates||=[]).filter(u=>ids.includes(u.note_id))),
     async addNoteUpdate(note_id, body){ (db.updates||=[]).push({id:nid(), note_id, body, author_id:me().user_id, author_name:me().display_name, created_at:now()}); emit("note_updates"); },
     async deleteNoteUpdate(id){ db.updates=(db.updates||[]).filter(u=>u.id!==id); emit("note_updates"); },
     openPrayers: async () => copy(db.notes.filter(n=>n.section==="prayer" && !n.answered && !n.hidden).reverse().slice(0,40)),
     async memberList(){
+      demoMembers();
       db.members ||= [
         {user_id:"u1", display_name:"Linda R.", is_leader:false, removed:false, joined_at:new Date(Date.now()-9e8).toISOString(), posts:3, last_active:new Date(Date.now()-2e7).toISOString()},
         {user_id:"u2", display_name:"Tom B.", is_leader:false, removed:false, joined_at:new Date(Date.now()-8e8).toISOString(), posts:3, last_active:new Date(Date.now()-9e7).toISOString()},
@@ -825,7 +863,8 @@ function demoApi(){
       save();
       const meRow = {user_id:"me", display_name:me().display_name, is_leader:me().is_leader, removed:false, joined_at:new Date().toISOString(), last_active:new Date().toISOString()};
       const count = id => db.notes.filter(n=>n.author_id===id).length + db.messages.filter(x=>x.author_id===id).length;
-      return copy([meRow, ...db.members].map(m=>({...m, posts:count(m.user_id)})).sort((a,b)=>(a.removed-b.removed) || a.display_name.localeCompare(b.display_name)));
+      return copy([meRow, ...db.members].map(m=>({approval:"active", ...m, posts:count(m.user_id), waiting_msgs:(db.waiting||[]).filter(w=>w.member_id===m.user_id).length}))
+        .sort((a,b)=>((b.approval==="pending")-(a.approval==="pending")) || (a.removed-b.removed) || a.display_name.localeCompare(b.display_name)));
     },
     async setMember(id, p){
       if (id==="me" && (p.removed || p.muted || p.leader===false)) throw new Error("You can't change your own access. Ask another leader.");
@@ -901,7 +940,12 @@ async function loadNotes(){
     catch{ S.leaderNotes = []; S.leaderNotesMissing = true; }
   } else S.leaderNotes = [];
 }
-async function loadMembers(){ try{ S.members = await api.memberNames(); }catch{ S.members=[]; } }
+async function loadMembers(){
+  let raw = [];
+  try{ raw = await api.memberNames(); }catch{ raw = []; }
+  S.members = raw.filter(m => (m.approval || "active") === "active");       // people in the class (not waiting or blocked)
+  S.pendingCount = raw.filter(m => m.approval === "pending").length;
+}
 async function loadMessages(){
   S.messages = await api.messages();
   S.msgReacts = await api.reactions("message", S.messages.map(m=>m.id));
@@ -915,6 +959,7 @@ function onChange(table, payload){
 async function flush(){
   const t = new Set(pending); pending.clear();
   try{
+    if (t.has("waiting_messages") && S.openThread) S.openThread.redraw();
     if (t.has("class_options")){
       await loadOptions();
       const fresh = await api.restore();
@@ -960,6 +1005,9 @@ function header(){
       h("nav", {class:"tabs"}, tab("study","Study"), chatOn() ? tab("chat","Chat", S.unread) : null, tab("sunday","Sunday"), tab("schedule","Schedule"))),
     DEMO ? h("div", {class:"demo"}, "Demo mode: posts are saved in this browser only. Add your Supabase keys to go live.") : null,
     !canPost() ? h("div", {class:"demo"}, "A class leader has paused your posting. You can still read everything.") : null,
+    S.me.is_leader && S.pendingCount ? h("div", {class:"wait-banner"},
+      h("span", {}, `👋 ${S.pendingCount} ${S.pendingCount===1 ? "person is" : "people are"} waiting to join`),
+      h("button", {class:"btn small", onclick:()=>openMembers()}, "Review")) : null,
     pushPromptCard()];
 }
 function setTab(t){
@@ -2130,6 +2178,7 @@ async function openSettings(){
           ...(f.gm_weekly ? { notify_weekly: f.gm_weekly.checked } : {}),
           ...(f.bible ? { bible_version: f.bible.value } : {}),
           ...(f.show_tools ? { members_present_print: f.show_tools.checked } : {}),
+          ...(f.require_approval ? { require_approval: f.require_approval.checked } : {}),
         };
         try{ await api.updateOptions(patch); close(); await loadOptions(); render(); toast("Settings saved"); }
         catch(err){ toast(err.message); }
@@ -2169,6 +2218,9 @@ async function openSettings(){
               h("td", {}, "📅 Sunday 1 PM chapter post", h("div", {class:"meta"}, "Posts next week's chapter, plus an update if it changes")),
               h("td", {class:"meta"}, "—"),
               h("td", {}, h("input", {type:"checkbox", name:"gm_weekly", checked:o.notify_weekly!==false, "aria-label":"Post the weekly chapter to GroupMe"}))) : null)),
+        "require_approval" in o ? h("label", {class:"check wait-switch"},
+          h("input", {type:"checkbox", name:"require_approval", checked:!!o.require_approval}),
+          h("span", {}, h("strong", {}, "👋 Waiting room"), h("span", {class:"meta"}, " New people wait until a leader approves them. They can message the leaders while they wait. (Anyone using the leader code skips it.)"))) : null,
         "bible_version" in o ? h("label", {class:"field"}, "Class Bible translation",
           h("select", {name:"bible"}, Object.entries(BIBLES).map(([k,[label]]) => h("option", {value:k, selected:o.bible_version===k}, label)))) : null,
         h("p", {class:"hint", id:"gmStatus"}, "Checking GroupMe…"),
@@ -2199,6 +2251,13 @@ async function openMembers(){
   const dlg = h("dialog", {class:"settings"});
   const close = () => { dlg.close(); dlg.remove(); };
   document.body.append(dlg); dlg.showModal();
+  // Approve / block / unblock — used by the list and by the private message view
+  const approval = async (m, status, question) => {
+    if (question && !confirm(question)) return;
+    try{ await api.setApproval(m.user_id, status); await loadMembers(); render(); await draw();
+      toast(status==="active" ? `${m.display_name} is in` : `${m.display_name} is blocked`); }
+    catch(e){ toast(/set_approval/.test(e.message) ? "Run upgrade-16-waiting-room.sql in Supabase first." : e.message); }
+  };
   async function draw(){
     dlg.replaceChildren(h("h2", {}, "👥 Class members"), h("p", {class:"hint"}, "Loading…"));
     let list;
@@ -2218,11 +2277,27 @@ async function openMembers(){
       if (question && !confirm(question)) return;
       try{ await api.setMember(m.user_id, p); await draw(); }catch(e){ toast(e.message); }
     };
+    const waiting = list.filter(m=>m.approval==="pending");
     dlg.replaceChildren(
       h("h2", {}, "👥 Class members"),
+      waiting.length ? h("p", {class:"wait-note"}, `👋 ${waiting.length} waiting for approval, shown first.`) : "",
       h("p", {class:"hint"}, `${active.length} member${active.length===1?"":"s"}${active.some(m=>m.muted) ? `, ${active.filter(m=>m.muted).length} read-only` : ""}, ${active.filter(m=>m.is_leader).length} leader${active.filter(m=>m.is_leader).length===1?"":"s"}. Someone who joined on more than one phone or computer is listed once for each.`),
       h("ul", {class:"members"}, list.map(m => {
         const self = m.user_id===S.me.user_id, dup = !m.removed && counts[m.display_name.trim().toLowerCase()]>1;
+        const status = m.approval || "active";
+        if (status==="pending") return h("li", {class:"member waiting"},
+          h("div", {class:"mname"}, m.display_name, h("span", {class:"pill gold"}, "Waiting")),
+          h("div", {class:"meta"}, `Asked to join ${when(m.joined_at)}${m.waiting_msgs ? ` · ${m.waiting_msgs} message${m.waiting_msgs==1?"":"s"}` : ""}`),
+          h("div", {class:"mact"},
+            h("button", {class:"btn small", onclick:()=>approval(m, "active", `Let ${m.display_name} into the class?`)}, "✅ Approve"),
+            h("button", {class:"linkish small", onclick:()=>showThread(m)}, "💬 Message"),
+            h("button", {class:"linkish small danger", onclick:()=>approval(m, "blocked", `Block ${m.display_name}?\n\nThey won't be able to see the class or message the leaders from this device.`)}, "Block")));
+        if (status==="blocked") return h("li", {class:"member removed"},
+          h("div", {class:"mname"}, m.display_name, h("span", {class:"pill gray"}, "Blocked")),
+          h("div", {class:"meta"}, `Joined ${shortDate(ymd(new Date(m.joined_at)))}`),
+          h("div", {class:"mact"},
+            m.waiting_msgs ? h("button", {class:"linkish small", onclick:()=>showThread(m)}, "💬 Messages") : null,
+            h("button", {class:"linkish small", onclick:()=>approval(m, "active", `Unblock ${m.display_name} and let them back into the class?`)}, "Unblock")));
         return h("li", {class:"member"+(m.removed?" removed":"")},
           h("div", {class:"mname"},
             h("button", {class:"name-btn", title:"See name history", onclick:()=>showHistory(m, histFor(m.user_id))}, m.display_name),
@@ -2251,10 +2326,37 @@ async function openMembers(){
                     ? h("button", {class:"linkish small", onclick:()=>act(m, {muted:false}, `Let ${m.display_name} post again?`)}, "Allow posting")
                     : h("button", {class:"linkish small", onclick:()=>act(m, {muted:true}, `Pause posting for ${m.display_name}?\n\nThey can still read everything but can't post, chat, react, or share photos until you allow it again.${m.is_leader ? " This also removes their leader role." : ""}`)}, "Pause posting"),
                   h("button", {class:"linkish small danger", onclick:()=>act(m, {removed:true}, `Remove ${m.display_name} from the class?\n\nThey'll lose access on this device. Their past posts stay. To keep them from rejoining on another device, change the class passcode.`)}, "Remove"),
+                  "waiting_msgs" in m ? h("button", {class:"linkish small danger", onclick:()=>approval(m, "blocked", `Block ${m.display_name}?\n\nThey'll be shut out of the class on all their devices, and can't rejoin from them. Their past posts stay.`)}, "Block") : null,
+                  m.waiting_msgs ? h("button", {class:"linkish small", onclick:()=>showThread(m)}, "💬 Messages") : null,
                 ]));
       })),
       h("div", {class:"dlg-actions"}, h("button", {class:"btn ghost", onclick:close}, "Close")));
   }
+  async function showThread(m){
+    const listEl = h("ul", {class:"chat wait-thread"});
+    const ta = h("textarea", {rows:2, placeholder:`Message ${m.display_name}…`, "aria-label":"Message"});
+    const redraw = async () => {
+      let msgs = [];
+      try{ msgs = await api.waitingThread(m.user_id); }catch(e){ toast(e.message); }
+      listEl.replaceChildren(...(msgs.length ? msgs.map(x => h("li", {class:"msg" + (x.author_id===m.user_id ? "" : " mine")},
+        h("div", {class:"meta"}, h("strong", {}, x.author_id===m.user_id ? x.author_name : `${x.author_name} (leader)`), " · ", when(x.created_at)),
+        h("div", {class:"body"}, x.body))) : [h("li", {class:"hint"}, "No messages yet. Say hello!")]));
+      listEl.lastElementChild?.scrollIntoView({block:"end"});
+    };
+    S.openThread = { id:m.user_id, redraw };
+    dlg.replaceChildren(
+      h("h2", {}, `💬 ${m.display_name}`),
+      h("p", {class:"hint"}, "Private: only this person and the class leaders can see these messages."),
+      listEl,
+      h("form", {class:"add", onsubmit:async e=>{ e.preventDefault(); const body = ta.value.trim(); if (!body) return;
+          try{ await api.sendWaiting(m.user_id, body); ta.value = ""; await redraw(); }catch(err){ toast(err.message); } }},
+        ta, h("button", {class:"btn"}, "Send")),
+      h("div", {class:"dlg-actions"},
+        h("button", {class:"btn ghost", onclick:()=>{ S.openThread = null; draw(); }}, "Back"),
+        m.approval==="pending" ? h("button", {class:"btn", onclick:()=>{ S.openThread = null; approval(m, "active", `Let ${m.display_name} into the class?`); }}, "✅ Approve") : null));
+    await redraw();
+  }
+  dlg.addEventListener("close", () => { S.openThread = null; });
   function showHistory(m, rows){
     const fmt = ts => new Date(ts).toLocaleString([], {month:"short", day:"numeric", year:"numeric", hour:"numeric", minute:"2-digit"});
     const line = x =>
@@ -2313,7 +2415,7 @@ function renderLink(error){
         e.preventDefault();
         const code = new FormData(e.target).get("code").replace(/[^A-Za-z0-9]/g, "");
         const btn = e.target.querySelector("button.btn"); btn.disabled=true; btn.textContent="Linking…";
-        try{ S.me = await api.linkDevice(code); toast(`Welcome back, ${S.me.display_name}!`); await start(); }
+        try{ S.me = await api.linkDevice(code); toast(`Welcome back, ${S.me.display_name}!`); await enterApp(); }
         catch(err){ renderLink(/use_link_code/.test(err.message) ? "This class site needs upgrade 13 before devices can be linked. Ask a leader." : err.message); }
       }},
       h("label", {for:"lcode"}, "Link code"),
@@ -2339,7 +2441,7 @@ function renderJoin(error){
         S.joinName = name;
         if (!name) return renderJoin("Please enter your name.");
         const btn = e.target.querySelector("button"); btn.disabled=true; btn.textContent="Joining…";
-        try{ S.me = await api.join(name, f.get("code"), f.get("leader")); await start(); }
+        try{ S.me = await api.join(name, f.get("code"), f.get("leader")); await enterApp(); }
         catch(err){ renderJoin(err.message); }
       }},
       field("Your name (as the class knows you)", "name", "text", {required:true, maxlength:40, autocomplete:"name", value:S.joinName, placeholder:"e.g. Linda R."}),
@@ -2360,6 +2462,41 @@ function applyPrefs(){
     if (S.me?.pref_preview) localStorage.setItem("preview-bible", S.me.pref_preview);
   }catch{}
 }
+let waitTimer = null, waitSubscribed = false;
+async function renderWaitingRoom(){
+  const me = S.me;
+  const listEl = h("ul", {class:"chat wait-thread"});
+  const ta = h("textarea", {rows:2, placeholder:"Message the class leaders…", "aria-label":"Message the class leaders", "data-draft":"waiting",
+    oninput:e=>S.drafts.waiting = e.target.value}, S.drafts.waiting || "");
+  const redraw = async () => {
+    let msgs = [];
+    try{ msgs = await api.waitingThread(me.user_id); }catch{}
+    listEl.replaceChildren(...(msgs.length ? msgs.map(x => h("li", {class:"msg" + (x.author_id===me.user_id ? " mine" : "")},
+      h("div", {class:"meta"}, h("strong", {}, x.author_id===me.user_id ? "You" : `${x.author_name} (leader)`), " · ", when(x.created_at)),
+      h("div", {class:"body"}, x.body))) : [h("li", {class:"hint center"}, "No messages yet.")]));
+    listEl.lastElementChild?.scrollIntoView({block:"end"});
+  };
+  $("#app").replaceChildren(h("div", {class:"join"}, h("div", {class:"card wait-card"},
+    h("div", {class:"logo-big"}, "👋"),
+    h("h1", {}, `Welcome, ${me.display_name}!`),
+    h("p", {class:"center"}, "A class leader will let you in soon. While you wait, you can send the leaders a message here. Only they can see it."),
+    listEl,
+    h("form", {class:"add", onsubmit:async e=>{ e.preventDefault(); const body = ta.value.trim(); if (!body) return;
+        try{ await api.sendWaiting(me.user_id, body); ta.value = ""; S.drafts.waiting = ""; await redraw(); }
+        catch(err){ toast(/waiting_messages/.test(err.message) ? "The waiting room isn't set up yet. Please ask a leader." : err.message); } }},
+      ta, micBtn("waiting"), h("button", {class:"btn"}, "Send")),
+    h("p", {class:"hint center", style:"margin-top:.8rem"}, "This page updates by itself when you're let in."),
+    h("p", {class:"center"}, h("button", {type:"button", class:"linkish small", onclick:signOut}, "Sign out")),
+    versionLine())));
+  await redraw();
+  const check = async () => {
+    const fresh = await api.restore().catch(()=>S.me);
+    if (!fresh || fresh.approval !== "pending"){ clearInterval(waitTimer); location.reload(); }
+  };
+  if (!waitSubscribed){ waitSubscribed = true; api.subscribe(t => { if (t==="waiting_messages"){ redraw(); check(); } }); }
+  clearInterval(waitTimer); waitTimer = setInterval(check, 20000);
+}
+async function enterApp(){ return S.me?.approval === "pending" ? renderWaitingRoom() : start(); }
 let subscribed = false;
 async function refreshPushSubscription(){
   try{
@@ -2375,6 +2512,7 @@ async function start(){
   if (!launchCounted){ launchCounted = true; try{ localStorage.setItem("launch-count", String(launchCount() + 1)); }catch{} }
   applyPrefs();
   refreshPushSubscription();
+  if (location.hash === "#waiting") setTimeout(() => { if (S.me?.is_leader){ history.replaceState(null, "", "#study"); openMembers(); } }, 400);
   if (!subscribed){ api.subscribe(onChange); subscribed = true; }
   await Promise.all([loadChapters(), loadSkips(), loadOptions(), loadMembers()]);
   await Promise.all([loadNotes(), loadMessages()]);
@@ -2402,6 +2540,7 @@ new MutationObserver(() => document.querySelectorAll("dialog[open]").forEach(ens
 
 window.addEventListener("hashchange", () => {          // tapping a notification can switch tabs
   const t = location.hash.slice(1);
+  if (t === "waiting" && S.me?.is_leader){ history.replaceState(null, "", "#" + S.tab); openMembers(); return; }
   if (S.me && ["study","chat","sunday","schedule"].includes(t) && t !== S.tab) setTab(t);
 });
 (async function boot(){
@@ -2411,7 +2550,7 @@ window.addEventListener("hashchange", () => {          // tapping a notification
     api = DEMO ? demoApi() : supabaseApi();
     S.me = await api.restore();
     if (S.me && LINK_CODE) toast("You're already signed in on this device.");
-    S.me ? await start() : renderJoin();
+    S.me ? await enterApp() : renderJoin();
   }catch(e){
     $("#app").replaceChildren(h("div", {class:"empty"},
       h("p", {class:"error"}, "Couldn't connect: " + e.message),
