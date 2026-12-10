@@ -91,7 +91,7 @@ ul.notes,ul.chat,ul.plain{list-style:none;margin:0;padding:0}
 #composer{position:fixed;left:0;right:0;bottom:0;z-index:9;background:var(--card);border-top:1px solid var(--line);padding:.6rem 1rem calc(.6rem + env(safe-area-inset-bottom))}
 #composer > *{max-width:760px;margin-left:auto;margin-right:auto}
 .compose-row{display:flex;gap:.5rem;align-items:flex-end}
-.compose-row textarea{flex:1;max-height:9rem}
+.compose-row textarea{flex:1;max-height:9rem;overflow-y:auto}
 .photo{cursor:pointer;font-size:1.35rem;opacity:.8;padding:.45rem .2rem}
 .replying{font-size:.85rem;color:var(--muted);margin-bottom:.4rem;padding-right:2rem;position:relative}
 .replying .icon-btn{position:absolute;right:0;top:-.2rem}
@@ -208,8 +208,8 @@ html.dark .flash{animation-name:flashdark}
 .mention{color:var(--accent);font-weight:600;background:var(--accent-soft);border-radius:4px;padding:0 .15em}
 .mention.me{background:#fbefd2;color:#7a5600}
 html.dark .mention.me{background:#3d3220;color:#f0cf86}
-.mention-box{position:fixed;z-index:60;display:none;flex-wrap:wrap;gap:.35rem;align-items:center;max-width:min(92vw,420px);background:var(--card);
-  border:1px solid var(--line);border-radius:12px;padding:.45rem .55rem;box-shadow:0 6px 24px rgba(0,0,0,.18)}
+.mention-box{display:none;flex-wrap:wrap;gap:.35rem;align-items:center;background:var(--card);margin:0 0 .45rem;
+  border:1px solid var(--line);border-radius:12px;padding:.45rem .55rem;box-shadow:0 3px 12px rgba(0,0,0,.12)}
 .bar{gap:.5rem}
 .brand{flex:1;min-width:0}
 .brand-name{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
@@ -368,7 +368,7 @@ const CONFIG = {
 /* ================================================================ */
 
 /* Build info: shown at the bottom of every page and in Settings */
-const APP_VERSION = "3.3";
+const APP_VERSION = "3.3.1";
 const APP_BUILD_DATE = "2026-12-10";
 const DB_VERSION_NEEDED = 16;      // the last upgrade-N.sql this page expects
 
@@ -978,6 +978,23 @@ async function flush(){
 /* ================================================================
    RENDERING
    ================================================================ */
+// Text boxes grow to show their whole hint (placeholder) and everything typed, up to a limit
+function fitTextarea(ta){
+  if (!ta.isConnected || !ta.offsetParent) return;
+  const cs = getComputedStyle(ta), extra = cs.boxSizing === "border-box" ? ta.offsetHeight - ta.clientHeight : -(parseFloat(cs.paddingTop)+parseFloat(cs.paddingBottom));
+  ta.style.height = "auto";
+  let sh;
+  if (!ta.value && ta.placeholder){ ta.value = ta.placeholder; sh = ta.scrollHeight; ta.value = ""; }
+  else sh = ta.scrollHeight;
+  ta.style.height = Math.min(sh + extra, Math.max(innerHeight * 0.4, 160)) + "px";
+}
+let fitQueued = false;
+function fitAllTextareas(){ if (fitQueued) return; fitQueued = true; requestAnimationFrame(() => { fitQueued = false; document.querySelectorAll("textarea").forEach(fitTextarea); }); }
+document.addEventListener("input", e => { if (e.target?.tagName === "TEXTAREA") fitTextarea(e.target); }, true);
+new MutationObserver(muts => { if (muts.some(m => [...m.addedNodes].some(n => n.nodeType===1 && (n.tagName==="TEXTAREA" || n.querySelector?.("textarea"))))) fitAllTextareas(); })
+  .observe(document.documentElement, {childList:true, subtree:true});
+addEventListener("resize", fitAllTextareas);
+
 function render(){
   const a = document.activeElement, focusKey = a?.dataset?.draft;
   const sel = focusKey ? [a.selectionStart, a.selectionEnd] : null;
@@ -1764,18 +1781,14 @@ function mentionAssist(ta){
       ta.dispatchEvent(new Event("input", {bubbles:true}));
       hideMentions();
     }}, "@" + n)));
-  if (!mentionBox.isConnected) document.body.append(mentionBox);
-  const dlg = ta.closest("dialog"); if (dlg && mentionBox.parentElement !== dlg) dlg.append(mentionBox);
-  else if (!dlg && mentionBox.parentElement !== document.body) document.body.append(mentionBox);
+  // Show the names right above the box being typed in, as part of the page (not floating), so the iPhone keyboard can't hide them
+  const anchor = ta.closest(".compose-row") || ta.closest("form") || ta;
+  if (anchor.previousElementSibling !== mentionBox) anchor.parentNode.insertBefore(mentionBox, anchor);
   mentionBox.style.display = "flex";
-  const r = ta.getBoundingClientRect(), bh = mentionBox.offsetHeight;
-  mentionBox.style.left = Math.max(8, Math.min(r.left, innerWidth - mentionBox.offsetWidth - 8)) + "px";
-  mentionBox.style.top = (r.top - bh - 6 > 8 ? r.top - bh - 6 : r.bottom + 6) + "px";
 }
 document.addEventListener("input", e => { if (e.target?.tagName === "TEXTAREA") mentionAssist(e.target); }, true);
 document.addEventListener("keyup", e => { if (e.target?.tagName === "TEXTAREA" && /^Arrow|Home|End/.test(e.key)) mentionAssist(e.target); }, true);
 document.addEventListener("focusout", () => setTimeout(() => { if (!mentionBox.contains(document.activeElement) && document.activeElement?.tagName !== "TEXTAREA") hideMentions(); }, 150));
-addEventListener("scroll", () => { if (mentionBox.style.display === "flex") hideMentions(); }, true);
 
 /* ---- search ---- */
 function highlightText(text, q, max=160){
