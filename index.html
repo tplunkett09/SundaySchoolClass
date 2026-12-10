@@ -273,7 +273,7 @@ const CONFIG = {
 /* ================================================================ */
 
 /* Build info: shown at the bottom of every page and in Settings */
-const APP_VERSION = "2.9";
+const APP_VERSION = "3.0";
 const APP_BUILD_DATE = "2026-12-09";
 const DB_VERSION_NEEDED = 14;      // the last upgrade-N.sql this page expects
 
@@ -391,8 +391,8 @@ function bibleUrlRef(r){
   return `https://www.bible.com/bible/${id}/${BOOK_CODE[r.book]}.${r.c}${r.v1 ? "." + r.v1 + (r.v2 ? "-" + r.v2 : "") : ""}.${code}`;
 }
 /* Verse text comes from bible-api.com (free, public-domain translations) */
-const PREVIEW_BIBLES = { bsb:"Berean Standard (BSB)", web:"World English (WEB)", kjv:"King James (KJV)", asv:"American Standard (ASV)" };
-function previewTr(){ let v=null; try{ v=localStorage.getItem("preview-bible"); }catch{} return PREVIEW_BIBLES[v] ? v : "bsb"; }
+const PREVIEW_BIBLES = { kjv:"King James (KJV)", bsb:"Berean Standard (BSB)", web:"World English (WEB)", asv:"American Standard (ASV)" };
+function previewTr(){ let v=null; try{ v=localStorage.getItem("preview-bible"); }catch{} return PREVIEW_BIBLES[v] ? v : "kjv"; }
 const verseCache = {}, versePending = {};
 const passageKey = r => `${previewTr()}|${r.book} ${r.c}:${r.v1}${r.v2 ? "-" + r.v2 : ""}`;
 function loadPassage(r){
@@ -1496,6 +1496,28 @@ async function drawPushBox(){
         drawPushBox();
       }}, "Turn off on this device")));
 }
+async function savePushSub(sub){
+  const j = sub.toJSON();
+  await api.savePush(j.endpoint, j.keys.p256dh, j.keys.auth, deviceLabel());
+  S.pushSaved = true; drawPushBox();
+}
+function showPushNetworkHelp(detail){
+  const isBrave = !!navigator.brave;
+  const dlg = h("dialog", {},
+    h("h2", {}, "🔔 Couldn't reach the notification service"),
+    h("p", {}, "This browser couldn't sign up with its notification service, so notifications can't be turned on yet. The site itself is fine; this happens before any message is sent."),
+    isBrave ? h("p", {}, h("strong", {}, "Brave: "), "open Settings → Privacy and security → turn on ", h("em", {}, "“Use Google services for push messaging”"), ", restart Brave, and try again.") : null,
+    h("p", {}, h("strong", {}, "Most common cause: the network is blocking it. "), "Chrome and Edge use Google's push service. A firewall, ad blocker, DNS filter or VPN that blocks it will cause this."),
+    h("ul", {},
+      h("li", {}, "Quick test: connect the computer to a phone hotspot and try again. If it works there, it's the network."),
+      h("li", {}, "Allow outgoing TCP ports ", h("strong", {}, "5228, 5229, 5230 and 443"), " and the hosts ", h("strong", {}, "android.clients.google.com"), ", ",
+        h("strong", {}, "mtalk.google.com"), " and ", h("strong", {}, "fcm.googleapis.com"), "."),
+      h("li", {}, "Also check: ad-blocking/privacy extensions, a work-managed browser policy, or Chrome's Guest/Incognito mode (notifications don't work there).")),
+    h("p", {class:"meta"}, "Details: " + (detail || "push service error")),
+    h("div", {class:"dlg-actions"}, h("button", {class:"btn", onclick:()=>{ dlg.close(); dlg.remove(); }}, "OK")));
+  document.body.append(dlg); dlg.showModal();
+  drawPushBox();
+}
 async function enablePush(){
   try{
     const perm = await Notification.requestPermission();      // must come straight from the tap
@@ -1504,9 +1526,29 @@ async function enablePush(){
     if (!reg) throw new Error("Couldn't start notifications. Make sure sw.js was uploaded with the site.");
     await navigator.serviceWorker.ready;
     let sub = await reg.pushManager.getSubscription();
-    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly:true, applicationServerKey:b64uBytes(VAPID_PUBLIC_KEY) });
-    const j = sub.toJSON();
-    await api.savePush(j.endpoint, j.keys.p256dh, j.keys.auth, deviceLabel());
+    if (!sub){
+      const opts = { userVisibleOnly:true, applicationServerKey:b64uBytes(VAPID_PUBLIC_KEY) };
+      // Some blocked networks make the browser wait forever, so give up after 25 seconds
+      const attempt = () => {
+        const p = reg.pushManager.subscribe(opts);
+        p.then(late => { if (late && !S.pushSaved) savePushSub(late).catch(()=>{}); }).catch(()=>{});   // if it finishes late, still save it
+        return Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("Timed out reaching the push service")), 25000))]);
+      };
+      toast("Turning on notifications…");
+      try{ sub = await attempt(); }
+      catch(first){
+        if (/Timed out/.test(first.message)) return showPushNetworkHelp(first.message);
+        // Try once more after a short pause (clears a half-finished or old registration)
+        try{ const old = await reg.pushManager.getSubscription(); if (old) await old.unsubscribe(); }catch{}
+        await new Promise(r=>setTimeout(r, 1500));
+        try{ sub = await attempt(); }
+        catch(second){
+          if (/push service|could not connect|Timed out|AbortError/i.test(String(second.message) + second.name)) return showPushNetworkHelp(second.message);
+          throw second;
+        }
+      }
+    }
+    await savePushSub(sub);
     toast("🔔 Notifications are on");
   }catch(e){
     toast(/save_push_subscription/.test(e.message) ? "Run upgrade-14-notifications.sql in Supabase first." : e.message);
